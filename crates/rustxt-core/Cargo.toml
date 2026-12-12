@@ -9,8 +9,8 @@ description = "Toolkit-independent core of Sting: documents, recovery storage, c
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "1.2"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
-notify = "8"
-sha2 = "0.10"
+notify = "9"
+sha2 = "0.11"

@@ -19,7 +19,7 @@ fellowship-theme = { workspace = true, optional = true }
 iced = { version = "0.14", default-features = false, features = ["tiny-skia", "svg", "advanced-shaping", "tokio", "x11", "wayland", "linux-theme-detection", "highlighter", "markdown"] }
 iced_graphics = "0.14"
 unicode-script = "0.5"
-rfd = "0.16"
+rfd = "0.18"
 regex = "1"
 chrono = "0.4"
 fs2 = "0.4"
@@ -29,7 +29,7 @@ webbrowser = "1"
 
 [dev-dependencies]
 tempfile = "3"
-two-face = "0.4.5"
+two-face = "0.5.3"
 iced_core = "0.14"
 
 # Debian/Ubuntu package (cargo-deb). Paths are relative to this manifest.

@@ -16,7 +16,7 @@ fellowship = ["dep:fellowship-theme"]
 [dependencies]
 rustxt-core = { path = "../rustxt-core" }
 fellowship-theme = { workspace = true, optional = true }
-iced = { version = "0.14", default-features = false, features = ["tiny-skia", "svg", "advanced-shaping", "tokio", "x11", "wayland", "linux-theme-detection", "highlighter", "markdown"] }
+iced = { version = "0.14", default-features = false, features = ["advanced", "tiny-skia", "svg", "advanced-shaping", "tokio", "x11", "wayland", "linux-theme-detection", "highlighter", "markdown"] }
 iced_graphics = "0.14"
 unicode-script = "0.5"
 rfd = "0.16"

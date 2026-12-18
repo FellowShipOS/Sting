@@ -1,5 +1,12 @@
 # Sting changelog
 
+## Unreleased
+
+- Tabs that do not fit on screen are easier to reach: the mouse wheel now
+  scrolls the tab strip sideways, and pressing on the strip and dragging pans
+  it (a drag never selects or closes a tab). Switching, opening or closing a
+  tab scrolls the active tab into view.
+
 ## 0.2.1 — 2026-12-08
 
 - Update `serde_json` to 1.0.157 for RUSTSEC-2026-0649 (a `RawValue` read from

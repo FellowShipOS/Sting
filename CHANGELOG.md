@@ -6,6 +6,9 @@
   scrolls the tab strip sideways, and pressing on the strip and dragging pans
   it (a drag never selects or closes a tab). Switching, opening or closing a
   tab scrolls the active tab into view.
+- Update `serde` to 1.0.230, `owned_ttf_parser` to 0.25.3 and `ab_glyph` to
+  0.2.33: crates.io yanked `serde` 1.0.229 and `owned_ttf_parser` 0.25.1, and
+  `ab_glyph` 0.2.32 does not build against the new `owned_ttf_parser`.
 
 ## 0.2.1 — 2026-12-08
 

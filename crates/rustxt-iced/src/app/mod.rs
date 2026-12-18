@@ -42,6 +42,11 @@ const FAST_TICK: Duration = Duration::from_millis(250);
 const SLOW_TICK: Duration = Duration::from_secs(1);
 
 const EDITOR: &str = "editor";
+/// The horizontal tab strip's scrollable.
+const TABS: &str = "tabs";
+/// Width of one tab and the gap between tabs, in logical pixels.
+const TAB_WIDTH: f32 = 216.0;
+const TAB_SPACING: f32 = 4.0;
 
 pub fn run() -> iced::Result {
     crate::fonts::configure(system_font("sans-serif"));
@@ -409,7 +414,13 @@ impl App {
             // Only reachable between `iced::exit()` and shutdown.
             return Task::none();
         }
-        let task = self.handle(message);
+        let before = (self.active, self.docs.len());
+        let mut task = self.handle(message);
+        if !self.docs.is_empty() && before != (self.active, self.docs.len()) {
+            // Keep the active tab on screen after switching, opening or closing.
+            let start = self.active as f32 * (TAB_WIDTH + TAB_SPACING);
+            task = task.chain(crate::tab_strip::reveal(TABS, start, start + TAB_WIDTH));
+        }
         self.sync_markdown();
         if let Some(doc) = self.docs.get(self.active) {
             self.selection = doc.selected_range();

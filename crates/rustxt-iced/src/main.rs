@@ -11,6 +11,7 @@ mod markdown;
 mod platform;
 mod search;
 mod style;
+mod tab_strip;
 
 fn main() -> iced::Result {
     app::run()

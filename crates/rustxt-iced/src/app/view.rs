@@ -1,9 +1,12 @@
 //! The top-level view: tab bar, menu bar, editor, status bar and dialogs.
 
-use super::{menus::shortcut, App, Menu, Message, CAPTION, EDITOR, UI};
+use super::{
+    menus::shortcut, App, Menu, Message, CAPTION, EDITOR, TABS, TAB_SPACING, TAB_WIDTH, UI,
+};
 use crate::{
     document,
     icons::{icon, Icon},
+    tab_strip::tab_strip,
 };
 use iced::{
     widget::{
@@ -104,11 +107,12 @@ impl App {
             .width(Fill)
             .height(31)
             .style(move |theme| colors.get(theme).bar());
+        let strip = row![].spacing(TAB_SPACING);
         let tabs = self
             .docs
             .iter()
             .enumerate()
-            .fold(row![].spacing(4), |tabs, (index, doc)| {
+            .fold(strip, |tabs, (index, doc)| {
                 let selected = index == self.active;
                 let dot = container(space::horizontal().width(14).height(14)).style(move |theme| {
                     container::Style {
@@ -141,7 +145,7 @@ impl App {
                     .spacing(8),
                 )
                 .padding([0, 10])
-                .width(216)
+                .width(TAB_WIDTH)
                 .height(34)
                 .on_press(Message::Select(index))
                 .style(move |theme, status| colors.get(theme).flat(status, selected));
@@ -169,12 +173,16 @@ impl App {
             });
         let tabs = container(
             row![
-                scrollable(tabs)
-                    .direction(scrollable::Direction::Horizontal(
-                        scrollable::Scrollbar::new().width(2).scroller_width(2)
-                    ))
-                    .width(Fill)
-                    .height(34),
+                tab_strip(
+                    TABS,
+                    scrollable(tabs)
+                        .id(TABS)
+                        .direction(scrollable::Direction::Horizontal(
+                            scrollable::Scrollbar::new().width(2).scroller_width(2)
+                        ))
+                        .width(Fill)
+                        .height(34)
+                ),
                 button(container(icon(Icon::Plus)).center(Fill))
                     .width(36)
                     .height(34)

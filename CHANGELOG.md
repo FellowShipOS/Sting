@@ -1,6 +1,6 @@
 # Sting changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-19
 
 - Tabs that do not fit on screen are easier to reach: the mouse wheel now
   scrolls the tab strip sideways, and pressing on the strip and dragging pans

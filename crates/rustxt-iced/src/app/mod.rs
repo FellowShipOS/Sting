@@ -90,16 +90,16 @@ pub fn run() -> iced::Result {
     let state = RefCell::new(Some(app));
     iced::application(
         move || {
-            (
-                state
-                    .borrow_mut()
-                    .take()
-                    .expect("application initialized once"),
-                Task::batch([
-                    operation::focus(EDITOR),
-                    iced::system::theme().map(Message::SystemTheme),
-                ]),
-            )
+            let app = state
+                .borrow_mut()
+                .take()
+                .expect("application initialized once");
+            let startup = Task::batch([
+                operation::focus(EDITOR),
+                app.reveal_active_tab(),
+                iced::system::theme().map(Message::SystemTheme),
+            ]);
+            (app, startup)
         },
         App::update,
         App::view,
@@ -193,6 +193,12 @@ pub struct App {
 }
 
 impl App {
+    /// Scrolls the tab strip just enough to show the active tab.
+    fn reveal_active_tab(&self) -> Task<Message> {
+        let start = self.active as f32 * (TAB_WIDTH + TAB_SPACING);
+        crate::tab_strip::reveal(TABS, start, start + TAB_WIDTH)
+    }
+
     fn new(paths: Paths, arguments: Vec<PathBuf>, instance: Instance) -> Result<Self, String> {
         #[cfg_attr(not(feature = "fellowship"), allow(unused_mut))]
         let mut loaded = config::load(&paths);
@@ -418,8 +424,7 @@ impl App {
         let mut task = self.handle(message);
         if !self.docs.is_empty() && before != (self.active, self.docs.len()) {
             // Keep the active tab on screen after switching, opening or closing.
-            let start = self.active as f32 * (TAB_WIDTH + TAB_SPACING);
-            task = task.chain(crate::tab_strip::reveal(TABS, start, start + TAB_WIDTH));
+            task = task.chain(self.reveal_active_tab());
         }
         self.sync_markdown();
         if let Some(doc) = self.docs.get(self.active) {

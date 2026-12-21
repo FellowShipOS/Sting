@@ -1,6 +1,6 @@
 # Sting changelog
 
-## Unreleased
+## 0.7.0 — 2026-12-21
 
 - Dictation types as you talk: each phrase goes in where the cursor is as
   soon as you pause, and the words being spoken show greyed right after the

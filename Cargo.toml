@@ -4,7 +4,7 @@ members = ["crates/rustxt-core", "crates/rustxt-iced"]
 default-members = ["crates/rustxt-iced"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 # Patched rusqlite 0.41 requires Rust 1.89 (SQLite CVE-2026-119375).
 rust-version = "1.89"

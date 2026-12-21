@@ -3,6 +3,7 @@
 
 use super::{App, Message, CAPTION, UI};
 use crate::speech::{keys, Provider, Reader, Voice};
+use crate::voices::{self, VoiceChoice};
 use iced::{
     widget::{button, column, container, pick_list, row, slider, space, text, text_input},
     Element, Fill, Task, Theme,
@@ -40,6 +41,8 @@ impl App {
                 self.config.speech.voice.clear();
                 self.speech_key = String::new();
                 self.speech_key_saved = provider.needs_key() && keys::get(provider).is_some();
+                self.voice_download = None;
+                self.refresh_voices(false);
                 return self.save_settings();
             }
             Message::SpeechVoice(voice) => {
@@ -57,6 +60,7 @@ impl App {
                 if result.is_ok() {
                     self.speech_key.clear();
                     self.speech_key_saved = true;
+                    self.refresh_voices(true);
                 }
                 self.report(
                     result.map_err(|e| format!("The key could not be saved in the keyring: {e}")),
@@ -66,9 +70,34 @@ impl App {
                 let result = keys::remove(self.provider());
                 if result.is_ok() {
                     self.speech_key_saved = false;
+                    self.refresh_voices(false);
                 }
                 self.report(result);
             }
+            Message::RefreshVoices => self.refresh_voices(true),
+            Message::DownloadVoice => {
+                let name = self.piper_choice();
+                if self.voice_download.is_none() {
+                    if let (Some(name), Some(urls)) =
+                        (name.clone(), name.as_deref().and_then(voices::piper_urls))
+                    {
+                        let dir = self.voices_dir();
+                        let files = voices::piper_files(&name, &dir);
+                        let label = voices::piper_label(&name).unwrap_or(&name).to_string();
+                        let [model, config] = urls;
+                        let [model_file, config_file] = files;
+                        match crate::download::Download::start(
+                            &label,
+                            "The Piper voice",
+                            vec![(model, model_file), (config, config_file)],
+                        ) {
+                            Ok(download) => self.voice_download = Some(download),
+                            Err(e) => self.report(Err(e)),
+                        }
+                    }
+                }
+            }
+            Message::CancelVoiceDownload => self.voice_download = None,
             _ => unreachable!("not a speech message"),
         }
         Task::none()
@@ -85,7 +114,7 @@ impl App {
             voice: self.config.speech.voice.clone(),
             speed: self.config.speech.speed,
             key: provider.needs_key().then(|| keys::get(provider)).flatten(),
-            voices_dir: self.paths.data_dir.join("voices"),
+            voices_dir: self.voices_dir(),
         };
         self.reader = Some(Reader::start(voice, text, &self.paths.cache_dir));
     }
@@ -102,6 +131,124 @@ impl App {
                 self.report(Err(error));
             }
         }
+    }
+
+    fn voices_dir(&self) -> std::path::PathBuf {
+        self.paths.data_dir.join("voices")
+    }
+
+    /// Fill the voice menu for the chosen provider: the built-in list, or
+    /// the account's list when there is a fresh copy. With `ask`, or with
+    /// no fresh copy, ask the service again (when a key is saved).
+    pub(super) fn refresh_voices(&mut self, ask: bool) {
+        let provider = self.provider();
+        let mut list = voices::built_in(provider, &self.voices_dir());
+        if provider.needs_key() && self.speech_key_saved {
+            match voices::cached(provider, &self.paths.cache_dir) {
+                Some(account) if !ask && !account.is_empty() => list = account,
+                _ => self.fetch_voices(provider),
+            }
+        } else {
+            self.voice_fetch = None;
+            self.voice_fetch_error = None;
+        }
+        self.set_voice_choices(list);
+    }
+
+    fn fetch_voices(&mut self, provider: Provider) {
+        if self
+            .voice_fetch
+            .as_ref()
+            .is_some_and(|(asked, _)| *asked == provider)
+        {
+            return;
+        }
+        let cache_dir = self.paths.cache_dir.clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        // The keyring is asked here too, off the interface thread: a locked
+        // keyring can keep `secret-tool` waiting.
+        std::thread::spawn(move || {
+            let result = match keys::get(provider) {
+                Some(key) => voices::fetch(provider, &key, &cache_dir),
+                None => Ok(Vec::new()),
+            };
+            let _ = send.send(result);
+        });
+        self.voice_fetch = Some((provider, receive));
+        self.voice_fetch_error = None;
+    }
+
+    /// The menu's entries, with the chosen voice kept even when it is not
+    /// one of them (a voice ID typed in an earlier Sting, say).
+    fn set_voice_choices(&mut self, mut list: Vec<VoiceChoice>) {
+        let chosen = self.config.speech.voice.trim();
+        if !chosen.is_empty() && !list.iter().any(|c| c.id == chosen) {
+            list.insert(
+                0,
+                VoiceChoice {
+                    id: chosen.to_string(),
+                    label: chosen.to_string(),
+                },
+            );
+        }
+        self.voice_choices = list;
+    }
+
+    /// On each tick: the account's voices arriving, a Piper voice finishing.
+    pub(super) fn poll_voices(&mut self) {
+        if let Some((provider, receive)) = &self.voice_fetch {
+            let provider = *provider;
+            match receive.try_recv() {
+                Ok(result) => {
+                    self.voice_fetch = None;
+                    if provider == self.provider() {
+                        match result {
+                            Ok(list) if !list.is_empty() => self.set_voice_choices(list),
+                            Ok(_) => {}
+                            Err(e) => self.voice_fetch_error = Some(e),
+                        }
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.voice_fetch = None,
+            }
+        }
+        if let Some(result) = self.voice_download.as_mut().and_then(|d| d.poll()) {
+            self.voice_download = None;
+            match result {
+                Ok(()) => self.refresh_voices(false),
+                Err(e) => self.report(Err(e)),
+            }
+        }
+    }
+
+    /// The Piper voice in use: the chosen one, or the first downloaded, or
+    /// (with none downloaded) the first on the list, to offer its download.
+    fn piper_choice(&self) -> Option<String> {
+        let chosen = self.config.speech.voice.trim();
+        if !chosen.is_empty() {
+            return Some(chosen.to_string());
+        }
+        let dir = self.voices_dir();
+        self.voice_choices
+            .iter()
+            .find(|c| voices::piper_installed(&c.id, &dir))
+            .or_else(|| self.voice_choices.first())
+            .map(|c| c.id.clone())
+    }
+
+    /// The entry shown as chosen in the voice menu.
+    fn chosen_voice(&self) -> Option<VoiceChoice> {
+        let id = match self.provider() {
+            _ if !self.config.speech.voice.trim().is_empty() => {
+                self.config.speech.voice.trim().to_string()
+            }
+            Provider::Espeak => "en-us".into(),
+            Provider::Piper => self.piper_choice()?,
+            Provider::ElevenLabs => voices::ELEVENLABS_DEFAULT.into(),
+            Provider::Speechify => voices::SPEECHIFY_DEFAULT.into(),
+        };
+        self.voice_choices.iter().find(|c| c.id == id).cloned()
     }
 
     pub(super) fn reading(&self) -> bool {
@@ -144,6 +291,42 @@ impl App {
         )
     }
 
+    /// Settings → Read aloud → Voice file, for a Piper voice: download it,
+    /// or how far the download has got. Nothing once it is here.
+    fn piper_file_row(&self) -> Option<Element<'_, Message>> {
+        let colors = self.colors();
+        let flat = move |theme: &Theme, status| colors.get(theme).flat(status, false);
+        let (subtitle, control): (String, Element<'_, Message>) = match &self.voice_download {
+            Some(download) => (
+                format!(
+                    "Downloading {} · {} MB",
+                    download.label,
+                    download.progress()
+                ),
+                button(text("Stop").size(UI))
+                    .style(flat)
+                    .on_press(Message::CancelVoiceDownload)
+                    .into(),
+            ),
+            None => {
+                let name = self.piper_choice()?;
+                if voices::piper_installed(&name, &self.voices_dir()) {
+                    return None;
+                }
+                voices::piper_urls(&name)?;
+                (
+                    "Not downloaded yet. Piper voices come from the Piper project on Hugging Face (about 63 MB)."
+                        .into(),
+                    button(text("Download").size(UI))
+                        .style(flat)
+                        .on_press(Message::DownloadVoice)
+                        .into(),
+                )
+            }
+        };
+        Some(super::settings::setting(colors, "Voice file", subtitle, control).into())
+    }
+
     /// Settings → Read aloud.
     pub(super) fn speech_settings(&self) -> Element<'_, Message> {
         let colors = self.colors();
@@ -167,6 +350,35 @@ impl App {
                     ..Default::default()
                 })
         };
+        let voice_hint: String = if self.voice_fetch.is_some() {
+            "Getting the voices on your account…".into()
+        } else if let Some(error) = &self.voice_fetch_error {
+            format!("Showing the stock voices: yours could not be had. {error}")
+        } else {
+            provider.voice_hint().into()
+        };
+        let picker = pick_list(
+            self.voice_choices.clone(),
+            self.chosen_voice(),
+            |c: VoiceChoice| Message::SpeechVoice(c.id),
+        )
+        .placeholder("Choose a voice")
+        .width(260)
+        .text_size(UI)
+        .style(pick_style);
+        let voice_control: Element<'_, Message> = if provider.needs_key() && self.speech_key_saved {
+            row![
+                picker,
+                button(text("Refresh").size(UI))
+                    .style(flat)
+                    .on_press_maybe(self.voice_fetch.is_none().then_some(Message::RefreshVoices)),
+            ]
+            .spacing(8)
+            .align_y(iced::Center)
+            .into()
+        } else {
+            picker.into()
+        };
         let mut rows = column![
             super::settings::setting(
                 colors,
@@ -178,17 +390,7 @@ impl App {
                     .into()
             ),
             separator(),
-            super::settings::setting(
-                colors,
-                "Which voice",
-                provider.voice_hint().into(),
-                text_input("Default", &self.config.speech.voice)
-                    .on_input(Message::SpeechVoice)
-                    .width(220)
-                    .size(UI)
-                    .style(input_style)
-                    .into()
-            ),
+            super::settings::setting(colors, "Which voice", voice_hint, voice_control),
             separator(),
             super::settings::setting(
                 colors,
@@ -200,6 +402,11 @@ impl App {
                     .into()
             ),
         ];
+        if provider == Provider::Piper {
+            if let Some(row) = self.piper_file_row() {
+                rows = rows.push(separator()).push(row);
+            }
+        }
         if provider.needs_key() {
             let control: Element<'_, Message> = if self.speech_key_saved {
                 button(text("Remove key").size(UI))

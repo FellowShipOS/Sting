@@ -41,6 +41,11 @@ pub enum Message {
     SpeechKey(String),
     SpeechKeySave,
     SpeechKeyRemove,
+    /// Ask ElevenLabs or Speechify for the account's voices again.
+    RefreshVoices,
+    /// Download the chosen Piper voice.
+    DownloadVoice,
+    CancelVoiceDownload,
     /// Start dictating; while listening, stop and type what was said.
     Dictate,
     CancelDictation,

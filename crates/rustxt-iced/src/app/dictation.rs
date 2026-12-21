@@ -68,7 +68,7 @@ impl App {
             Message::DownloadModel => {
                 if self.download.is_none() {
                     let model = self.model();
-                    match Download::start(model, &self.models_dir()) {
+                    match dictation::download(model, &self.models_dir()) {
                         Ok(download) => self.download = Some(download),
                         Err(error) => self.report(Err(error)),
                     }
@@ -237,7 +237,7 @@ impl App {
                 let have = model.path(&self.models_dir()).is_file();
                 let (subtitle, control): (String, Element<'_, Message>) = match &self.download {
                     Some(download) => (
-                        format!("Downloading {} · {} MB", download.model.label, download.progress()),
+                        format!("Downloading {} · {} MB", download.label, download.progress()),
                         button(text("Stop").size(UI))
                             .style(flat)
                             .on_press(Message::CancelDownload)

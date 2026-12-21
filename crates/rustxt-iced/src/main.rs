@@ -3,6 +3,7 @@
 mod app;
 mod dictation;
 mod document;
+mod download;
 mod fellowship;
 mod fonts;
 mod icons;
@@ -14,6 +15,7 @@ mod search;
 mod speech;
 mod style;
 mod tab_strip;
+mod voices;
 
 fn main() -> iced::Result {
     app::run()

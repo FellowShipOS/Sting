@@ -14,6 +14,7 @@
 //! The recording is kept in memory and written to Sting's cache folder only
 //! while it is being turned into text; it is removed straight after.
 
+pub use crate::download::Download;
 use crate::speech::{keys, run, unique, wav, Provider};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -416,81 +417,13 @@ pub fn joined(before: Option<char>, text: &str) -> String {
     }
 }
 
-/// Downloading a Whisper model with `curl`.
-pub struct Download {
-    pub model: Model,
-    child: Child,
-    part: PathBuf,
-    target: PathBuf,
-}
-
-impl Download {
-    pub fn start(model: Model, dir: &Path) -> Result<Download, String> {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let target = model.path(dir);
-        let part = target.with_extension("bin.part");
-        let child = Command::new("curl")
-            .args(["--silent", "--show-error", "--fail", "--location"])
-            .args(["--retry", "2", "--output"])
-            .arg(&part)
-            .arg(model.url())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    "Downloading needs curl, which isn't installed.".to_string()
-                } else {
-                    e.to_string()
-                }
-            })?;
-        Ok(Download {
-            model,
-            child,
-            part,
-            target,
-        })
-    }
-
-    /// Megabytes so far.
-    pub fn progress(&self) -> u64 {
-        std::fs::metadata(&self.part)
-            .map(|m| m.len() / 1_000_000)
-            .unwrap_or(0)
-    }
-
-    /// `None` while downloading; then whether it worked.
-    pub fn poll(&mut self) -> Option<Result<(), String>> {
-        let status = self.child.try_wait().ok()??;
-        if status.success() {
-            Some(std::fs::rename(&self.part, &self.target).map_err(|e| e.to_string()))
-        } else {
-            let mut said = String::new();
-            if let Some(mut stderr) = self.child.stderr.take() {
-                let _ = stderr.read_to_string(&mut said);
-            }
-            let _ = std::fs::remove_file(&self.part);
-            Some(Err(format!(
-                "The Whisper model could not be downloaded{}",
-                if said.trim().is_empty() {
-                    ".".to_string()
-                } else {
-                    format!(": {}", said.trim())
-                }
-            )))
-        }
-    }
-}
-
-impl Drop for Download {
-    fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None)) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-            let _ = std::fs::remove_file(&self.part);
-        }
-    }
+/// Start downloading a Whisper model into `dir`.
+pub fn download(model: Model, dir: &Path) -> Result<Download, String> {
+    Download::start(
+        model.label,
+        "The Whisper model",
+        vec![(model.url(), model.path(dir))],
+    )
 }
 
 /// The key ElevenLabs dictation uses: the one kept for read aloud.

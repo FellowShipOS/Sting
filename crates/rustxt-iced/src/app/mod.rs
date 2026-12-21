@@ -206,7 +206,21 @@ pub struct App {
     dictation_key: String,
     /// Whether ElevenLabs has a key in the keyring.
     dictation_key_saved: bool,
+    /// The voices offered for the chosen read-aloud provider.
+    voice_choices: Vec<crate::voices::VoiceChoice>,
+    /// Asking ElevenLabs or Speechify for the account's voices, while it lasts.
+    voice_fetch: Option<VoiceFetch>,
+    /// Why the account's voices could not be had, until the next try.
+    voice_fetch_error: Option<String>,
+    /// A Piper voice being downloaded.
+    voice_download: Option<crate::download::Download>,
 }
+
+/// The answer to asking a service for its voices, from a background thread.
+type VoiceFetch = (
+    crate::speech::Provider,
+    std::sync::mpsc::Receiver<Result<Vec<crate::voices::VoiceChoice>, String>>,
+);
 
 impl App {
     /// Scrolls the tab strip just enough to show the active tab.
@@ -319,6 +333,10 @@ impl App {
             download: None,
             dictation_key: String::new(),
             dictation_key_saved: false,
+            voice_choices: Vec::new(),
+            voice_fetch: None,
+            voice_fetch_error: None,
+            voice_download: None,
         };
         for path in arguments {
             app.open_path(path);
@@ -368,7 +386,9 @@ impl App {
                 || self.layout_dirty.is_some()
                 || self.reading()
                 || self.dictating()
-                || self.download.is_some(),
+                || self.download.is_some()
+                || self.voice_fetch.is_some()
+                || self.voice_download.is_some(),
             self.reload.load(Ordering::Relaxed),
         );
         Subscription::batch([
@@ -571,7 +591,10 @@ impl App {
             | Message::SpeechSpeed(_)
             | Message::SpeechKey(_)
             | Message::SpeechKeySave
-            | Message::SpeechKeyRemove => self.update_speech(message),
+            | Message::SpeechKeyRemove
+            | Message::RefreshVoices
+            | Message::DownloadVoice
+            | Message::CancelVoiceDownload => self.update_speech(message),
             Message::Dictate
             | Message::CancelDictation
             | Message::DictationEngine(_)

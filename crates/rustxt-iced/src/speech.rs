@@ -60,10 +60,14 @@ impl Provider {
     /// What the voice field means for this provider.
     pub fn voice_hint(self) -> &'static str {
         match self {
-            Provider::Espeak => "Voice, such as en-us or en-gb (empty: en-us)",
-            Provider::Piper => "Model file in ~/.local/share/sting/voices (empty: the first)",
-            Provider::ElevenLabs => "Voice ID from ElevenLabs (empty: Rachel)",
-            Provider::Speechify => "Voice ID from Speechify (empty: george)",
+            Provider::Espeak => "The languages and accents espeak-ng has on this computer",
+            Provider::Piper => {
+                "Natural voices that work offline; each is downloaded once (about 63 MB)"
+            }
+            Provider::ElevenLabs => "ElevenLabs' stock voices, and with a key saved, yours",
+            Provider::Speechify => {
+                "Speechify's recommended voices, and with a key saved, yours and the rest"
+            }
         }
     }
 }
@@ -407,7 +411,7 @@ pub fn piper_model(voice: &Voice) -> Result<PathBuf, String> {
     models.sort();
     models.into_iter().next().ok_or_else(|| {
         format!(
-            "Piper has no voices yet: put a voice (its .onnx and .onnx.json files) in {}.",
+            "Piper has no voices yet: choose one in Settings → Read aloud and press Download, or put a voice (its .onnx and .onnx.json files) in {}.",
             voice.voices_dir.display()
         )
     })
@@ -415,6 +419,14 @@ pub fn piper_model(voice: &Voice) -> Result<PathBuf, String> {
 
 fn piper(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     let model = piper_model(voice)?;
+    if piper_is_mouse_app() {
+        return Err(
+            "The `piper` on this computer is the app for gaming mice, not Piper \
+                    text to speech, so Sting won't start it. Choose another voice, or \
+                    install Piper text to speech."
+                .into(),
+        );
+    }
     let mut command = Command::new("piper");
     command
         .arg("--model")
@@ -473,7 +485,7 @@ fn key(voice: &Voice) -> Result<&str, String> {
 fn elevenlabs(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     let key = key(voice)?;
     let id = if voice.voice.trim().is_empty() {
-        "21m00Tcm4TlvDq8ikWAM"
+        crate::voices::ELEVENLABS_DEFAULT
     } else {
         voice.voice.trim()
     };
@@ -499,7 +511,7 @@ fn elevenlabs(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
 fn speechify(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     let key = key(voice)?;
     let id = if voice.voice.trim().is_empty() {
-        "george"
+        crate::voices::SPEECHIFY_DEFAULT
     } else {
         voice.voice.trim()
     };
@@ -550,6 +562,32 @@ fn service_message(body: &[u8]) -> Option<String> {
     .find_map(|v| v.as_str())?
     .trim();
     (!said.is_empty()).then(|| format!("The speech service said: {said}"))
+}
+
+/// Whether the `piper` found first in PATH is Debian's `piper` package, a
+/// Python app for configuring gaming mice (libratbag), which shares the
+/// name with Piper text to speech and would open a window instead of talking.
+fn piper_is_mouse_app() -> bool {
+    let Some(path) = std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join("piper"))
+            .find(|p| p.is_file())
+    }) else {
+        return false;
+    };
+    let mut head = [0u8; 4096];
+    let n = std::fs::File::open(&path)
+        .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
+        .unwrap_or(0);
+    let head = &head[..n];
+    head.starts_with(b"#!")
+        && (contains(head, b"ratbag")
+            || contains(head, b"gi.repository")
+            || contains(head, b"piper.application"))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 /// Speechify's SSML rate is a signed change from normal speed, `-50%` at the

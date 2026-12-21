@@ -1,5 +1,23 @@
 # Sting changelog
 
+## Unreleased
+
+- Settings → Read aloud → Which voice is a menu for every voice service.
+  The system voice lists the languages and accents espeak-ng has; Piper lists
+  14 common English voices plus any already downloaded, and a voice that
+  isn't here yet has a Download button (about 63 MB, from the Piper project
+  on Hugging Face); ElevenLabs lists its 21 stock voices and Speechify its
+  recommended ones. With a key saved, Sting also asks ElevenLabs or Speechify
+  for your account's voices (this costs no credits), keeps the list for a
+  day, and has a Refresh button. A voice ID typed in an earlier Sting stays
+  chosen.
+- ElevenLabs' default voice is Sarah: Rachel, the old default, is no longer
+  one of its stock voices.
+- Sting won't start Debian's `piper` package, an app for configuring gaming
+  mice that shares Piper text to speech's name; it says so instead.
+- Whisper models and Piper voices download through the same code; a download
+  that fails or is stopped leaves no partial file.
+
 ## 0.5.2 — 2026-12-21
 
 - When Speechify or ElevenLabs refuses a request (out of credits, a bad key),

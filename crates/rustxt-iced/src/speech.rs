@@ -344,6 +344,9 @@ pub(crate) fn run(
     }
     let output = child.wait_with_output().map_err(|e| e.to_string())?;
     if !output.status.success() {
+        if let Some(message) = service_message(&output.stdout) {
+            return Err(message);
+        }
         let said = String::from_utf8_lossy(&output.stderr);
         let said = said.trim();
         return Err(format!(
@@ -531,6 +534,24 @@ fn speechify(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     std::fs::write(out, bytes).map_err(|e| e.to_string())
 }
 
+/// The explanation in a speech service's error answer (curl's
+/// `--fail-with-body` leaves it on standard output): Speechify sends
+/// `{"error": {"message": …}}`, ElevenLabs `{"detail": {"message": …}}` or
+/// `{"detail": "…"}`.
+fn service_message(body: &[u8]) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let said = [
+        &answer["error"]["message"],
+        &answer["detail"]["message"],
+        &answer["detail"],
+        &answer["message"],
+    ]
+    .into_iter()
+    .find_map(|v| v.as_str())?
+    .trim();
+    (!said.is_empty()).then(|| format!("The speech service said: {said}"))
+}
+
 /// Speechify's SSML rate is a signed change from normal speed, `-50%` at the
 /// slowest; a bare `50%` is not a value it knows, and it ignores those.
 fn speechify_rate(speed: u32) -> String {
@@ -667,6 +688,22 @@ mod tests {
         assert_eq!(&file[8..12], b"WAVE");
         assert_eq!(file.len(), 48);
         assert_eq!(u32::from_le_bytes(file[24..28].try_into().unwrap()), 22050);
+    }
+
+    #[test]
+    fn service_errors_are_explained() {
+        let speechify = br#"{"error":{"code":"payment_required","message":"Insufficient credits."},"request_id":"r"}"#;
+        assert_eq!(
+            service_message(speechify).as_deref(),
+            Some("The speech service said: Insufficient credits.")
+        );
+        let elevenlabs = br#"{"detail":{"status":"quota_exceeded","message":"Out of quota."}}"#;
+        assert_eq!(
+            service_message(elevenlabs).as_deref(),
+            Some("The speech service said: Out of quota.")
+        );
+        assert_eq!(service_message(b"not json"), None);
+        assert_eq!(service_message(b"RIFF...."), None);
     }
 
     #[test]

@@ -5,6 +5,13 @@
 - Tabs can be put in a different order: hold Ctrl (or Alt) and drag a tab.
   The strip scrolls when the tab reaches either end, and the new order is
   kept for the next start. A plain drag still scrolls the strip.
+- Read aloud: Edit → Read aloud or Ctrl+Shift+U reads the selection, or
+  the whole tab, a sentence at a time, with Pause and Stop in a bar above the
+  status bar. Settings → Read aloud chooses the voice: the system voice
+  (espeak-ng, the default), Piper (offline, with a voice model in
+  `~/.local/share/sting/voices`), ElevenLabs or Speechify. The services' API
+  keys are kept in the system keyring, never in `config.toml`, and reach
+  `curl` on its standard input. Sound plays through PipeWire's `pw-play`.
 
 ## 0.3.0 — 2026-12-19
 

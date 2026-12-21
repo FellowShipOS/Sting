@@ -126,6 +126,9 @@ impl App {
                 self.font_draft = self.config.editor.font.clone();
                 self.custom_themes = config::list_custom_themes(&self.paths);
                 self.settings_open = true;
+                let provider = crate::speech::Provider::from_id(&self.config.speech.voice_provider);
+                self.speech_key_saved =
+                    provider.needs_key() && crate::speech::keys::get(provider).is_some();
             }
             Message::Wrap(value) => {
                 self.menu = None;
@@ -482,6 +485,9 @@ impl App {
             text("Text").size(UI).font(bold_font()),
             text_settings,
             space::vertical().height(12),
+            text("Read aloud").size(UI).font(bold_font()),
+            self.speech_settings(),
+            space::vertical().height(12),
             text("Configuration files").size(UI).font(bold_font()),
             text("Edits made to these files apply immediately.")
                 .size(UI)
@@ -586,7 +592,7 @@ impl App {
     }
 }
 
-fn setting<'a>(
+pub(super) fn setting<'a>(
     colors: crate::style::Resolver<'a>,
     label: &'static str,
     subtitle: String,
@@ -610,7 +616,7 @@ fn setting<'a>(
     )
     .padding([10, 14])
 }
-fn settings_group<'a>(
+pub(super) fn settings_group<'a>(
     colors: crate::style::Resolver<'a>,
     contents: Element<'a, Message>,
 ) -> widget::Container<'a, Message> {

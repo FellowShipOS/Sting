@@ -30,6 +30,17 @@ pub enum Message {
     Select(usize),
     /// Ctrl+drag or Alt+drag took a tab from one place to another.
     MoveTab(usize, usize),
+    /// Read the selection, or the whole tab, aloud; again stops.
+    ReadAloud,
+    PauseReading(bool),
+    StopReading,
+    SpeechTest,
+    SpeechProvider(crate::speech::Provider),
+    SpeechVoice(String),
+    SpeechSpeed(u32),
+    SpeechKey(String),
+    SpeechKeySave,
+    SpeechKeyRemove,
     Close(usize),
     CloseActive,
     NextTab(bool),

@@ -40,6 +40,7 @@ pub struct Config {
     pub editor: EditorConfig,
     pub programming: ProgrammingConfig,
     pub window: WindowConfig,
+    pub speech: SpeechConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -109,9 +110,36 @@ impl Default for WindowConfig {
     }
 }
 
+/// Reading aloud and dictation. API keys are never kept here: they live in
+/// the system keyring.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SpeechConfig {
+    /// Who reads aloud: `espeak` (the system voice), `piper` (offline,
+    /// natural voices), `elevenlabs` or `speechify`.
+    pub voice_provider: String,
+    /// The voice, as that provider names it: an espeak voice such as `en-us`,
+    /// a Piper model file in `~/.local/share/sting/voices`, or a cloud voice ID.
+    /// Empty means the provider's default.
+    pub voice: String,
+    /// Reading speed as a percentage of normal (50–200).
+    pub speed: u32,
+}
+
+impl Default for SpeechConfig {
+    fn default() -> Self {
+        Self {
+            voice_provider: "espeak".into(),
+            voice: String::new(),
+            speed: 100,
+        }
+    }
+}
+
 impl Config {
     pub fn normalized(mut self) -> Self {
         self.appearance.zoom = self.appearance.zoom.clamp(10, 500);
+        self.speech.speed = self.speech.speed.clamp(50, 200);
         // "auto" and "omarchy" came from RusTXT; both now mean the system setting.
         if matches!(self.appearance.theme.trim(), "" | "auto" | "omarchy") {
             self.appearance.theme = "system".into();

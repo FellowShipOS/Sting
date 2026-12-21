@@ -319,6 +319,9 @@ impl App {
                 })
         };
         let mut body = column![tabs, separator(), menus, content];
+        if let Some(bar) = self.reading_bar() {
+            body = body.push(separator()).push(bar);
+        }
         if self.config.window.status_bar {
             let cursor = doc.content.cursor().position;
             let column = doc

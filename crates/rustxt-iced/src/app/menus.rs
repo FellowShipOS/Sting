@@ -66,6 +66,16 @@ impl App {
                 ("", "", Message::CloseMenu),
                 ("Select all", "Ctrl+A", Message::SelectAll),
                 ("Time/Date", "F5", Message::Date),
+                ("", "", Message::CloseMenu),
+                (
+                    if self.reading() {
+                        "Stop reading"
+                    } else {
+                        "Read aloud"
+                    },
+                    "Shift+Ctrl+U",
+                    Message::ReadAloud,
+                ),
             ],
             Menu::View => vec![
                 ("Zoom", "", Message::Submenu(Some(Menu::Zoom))),
@@ -289,6 +299,7 @@ pub(super) fn shortcut(key: Key<&str>, modifiers: keyboard::Modifiers) -> Option
                 "y" => Some(Message::Undo(true)),
                 "p" => Some(Message::Print),
                 "m" if modifiers.shift() => Some(Message::CycleMarkdown),
+                "u" if modifiers.shift() => Some(Message::ReadAloud),
                 "," => Some(Message::Settings),
                 "+" | "=" => Some(Message::ZoomBy(10)),
                 "-" => Some(Message::ZoomBy(-10)),

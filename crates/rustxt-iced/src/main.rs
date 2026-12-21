@@ -10,6 +10,7 @@ mod language;
 mod markdown;
 mod platform;
 mod search;
+mod speech;
 mod style;
 mod tab_strip;
 

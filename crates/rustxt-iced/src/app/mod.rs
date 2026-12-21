@@ -26,6 +26,7 @@ mod find;
 mod menus;
 mod message;
 mod settings;
+mod speech;
 mod view;
 
 #[cfg(not(feature = "fellowship"))]
@@ -190,6 +191,12 @@ pub struct App {
     markdown_items: Vec<iced::widget::markdown::Item>,
     /// Active document ID and content fingerprint used to cache native items.
     markdown_key: Option<(String, String)>,
+    /// Reading aloud, while it lasts.
+    reader: Option<crate::speech::Reader>,
+    /// An API key being typed in Settings, until it is kept in the keyring.
+    speech_key: String,
+    /// Whether the chosen read-aloud service has a key in the keyring.
+    speech_key_saved: bool,
 }
 
 impl App {
@@ -296,6 +303,9 @@ impl App {
             system_mode: iced::theme::Mode::None,
             markdown_items: Vec::new(),
             markdown_key: None,
+            reader: None,
+            speech_key: String::new(),
+            speech_key_saved: false,
         };
         for path in arguments {
             app.open_path(path);
@@ -341,7 +351,7 @@ impl App {
         let period = tick_period(
             &self.docs,
             self.active,
-            self.settings_dirty.is_some() || self.layout_dirty.is_some(),
+            self.settings_dirty.is_some() || self.layout_dirty.is_some() || self.reading(),
             self.reload.load(Ordering::Relaxed),
         );
         Subscription::batch([
@@ -533,6 +543,16 @@ impl App {
             | Message::FindNext(_)
             | Message::Replace
             | Message::ReplaceAll => self.update_find(message),
+            Message::ReadAloud
+            | Message::PauseReading(_)
+            | Message::StopReading
+            | Message::SpeechTest
+            | Message::SpeechProvider(_)
+            | Message::SpeechVoice(_)
+            | Message::SpeechSpeed(_)
+            | Message::SpeechKey(_)
+            | Message::SpeechKeySave
+            | Message::SpeechKeyRemove => self.update_speech(message),
             Message::CloseMenu | Message::Submenu(_) | Message::Menu(_) => {
                 self.update_menus(message)
             }

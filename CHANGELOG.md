@@ -1,6 +1,6 @@
 # Sting changelog
 
-## Unreleased
+## 0.5.0 — 2026-12-21
 
 - Dictation: Edit → Dictate or Ctrl+Shift+D starts listening; press it again
   (or Done) and what was said is typed where the cursor is, in the tab

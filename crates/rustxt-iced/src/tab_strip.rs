@@ -8,6 +8,9 @@
 //! - Pressing anywhere on the strip and dragging past a small threshold pans
 //!   the tabs. A drag never selects or closes the tab it started on; a press
 //!   that stays within the threshold is an ordinary click.
+//! - With Ctrl or Alt held, dragging a tab moves it instead: the strip asks
+//!   for each step with [`TabStrip::on_reorder`], and scrolls when the tab is
+//!   dragged to either end.
 //!
 //! [`reveal`] scrolls the strip just enough to show a given tab.
 
@@ -30,10 +33,41 @@ use iced::{keyboard, Element, Event, Length, Rectangle, Size, Task, Vector};
 const DRAG_THRESHOLD: f32 = 6.0;
 /// Presses this close to the bottom edge belong to the scrollable's scrollbar.
 const SCROLLBAR_ZONE: f32 = 4.0;
+/// A tab dragged this close to either end of the strip scrolls it.
+const EDGE: f32 = 32.0;
+/// How far one pointer movement near an end scrolls the strip.
+const EDGE_STEP: f32 = 14.0;
 
 pub struct TabStrip<'a, Message, Theme, Renderer> {
     id: Id,
     content: Element<'a, Message, Theme, Renderer>,
+    reorder: Option<Reorder<'a, Message>>,
+}
+
+struct Reorder<'a, Message> {
+    /// One tab's width plus the gap after it.
+    slot: f32,
+    count: usize,
+    on_move: Box<dyn Fn(usize, usize) -> Message + 'a>,
+}
+
+impl<'a, Message, Theme, Renderer> TabStrip<'a, Message, Theme, Renderer> {
+    /// Let Ctrl+drag or Alt+drag move a tab. The `count` tabs are `slot`
+    /// pixels apart, from the start of the strip; `on_move(from, to)` is
+    /// sent each time the dragged tab passes another.
+    pub fn on_reorder(
+        mut self,
+        slot: f32,
+        count: usize,
+        on_move: impl Fn(usize, usize) -> Message + 'a,
+    ) -> Self {
+        self.reorder = Some(Reorder {
+            slot,
+            count,
+            on_move: Box::new(on_move),
+        });
+        self
+    }
 }
 
 /// Wraps `content`, which must contain the horizontal scrollable `id`.
@@ -44,6 +78,7 @@ pub fn tab_strip<'a, Message, Theme, Renderer>(
     TabStrip {
         id: id.into(),
         content: content.into(),
+        reorder: None,
     }
 }
 
@@ -58,6 +93,17 @@ struct Drag {
     origin: f32,
     last: f32,
     active: bool,
+    /// The tab being moved, where it is now; `None` when panning.
+    moving: Option<usize>,
+}
+
+/// Which tab is at `x` pixels from the start of the strip, clamped to the
+/// tabs there are.
+fn tab_at(x: f32, slot: f32, count: usize) -> usize {
+    if count == 0 || slot <= 0.0 {
+        return 0;
+    }
+    ((x.max(0.0) / slot) as usize).min(count - 1)
 }
 
 /// Turns a purely vertical, unshifted wheel delta into a horizontal one.
@@ -151,21 +197,77 @@ where
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                state.drag = cursor
+                let moving = state.modifiers.control() || state.modifiers.alt();
+                let press = cursor
                     .position_over(bounds)
-                    .filter(|p| p.y < bounds.y + bounds.height - SCROLLBAR_ZONE)
-                    .map(|p| Drag {
-                        origin: p.x,
-                        last: p.x,
-                        active: false,
-                    });
+                    .filter(|p| p.y < bounds.y + bounds.height - SCROLLBAR_ZONE);
+                let tab = match (&self.reorder, press) {
+                    (Some(reorder), Some(p)) if moving => {
+                        let x = p.x - bounds.x
+                            + scroll_offset(
+                                &self.id,
+                                &mut self.content,
+                                &mut tree.children[0],
+                                layout,
+                                renderer,
+                            );
+                        let index = (x / reorder.slot) as usize;
+                        (index < reorder.count).then_some(index)
+                    }
+                    _ => None,
+                };
+                state.drag = press.map(|p| Drag {
+                    origin: p.x,
+                    last: p.x,
+                    active: false,
+                    moving: tab,
+                });
             }
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
                 if let Some(drag) = state.drag.as_mut() {
                     if !drag.active && (position.x - drag.origin).abs() >= DRAG_THRESHOLD {
                         drag.active = true;
                     }
-                    if drag.active {
+                    if let (true, Some(index), Some(reorder)) =
+                        (drag.active, drag.moving, &self.reorder)
+                    {
+                        drag.last = position.x;
+                        // Near either end, the strip scrolls under the tab.
+                        let step = if position.x < bounds.x + EDGE {
+                            -EDGE_STEP
+                        } else if position.x > bounds.x + bounds.width - EDGE {
+                            EDGE_STEP
+                        } else {
+                            0.0
+                        };
+                        if step != 0.0 {
+                            let mut scroll = operation::scrollable::scroll_by::<()>(
+                                self.id.clone(),
+                                AbsoluteOffset { x: step, y: 0.0 },
+                            );
+                            self.content.as_widget_mut().operate(
+                                &mut tree.children[0],
+                                layout,
+                                renderer,
+                                &mut scroll,
+                            );
+                        }
+                        let x = position.x.clamp(bounds.x, bounds.x + bounds.width) - bounds.x
+                            + scroll_offset(
+                                &self.id,
+                                &mut self.content,
+                                &mut tree.children[0],
+                                layout,
+                                renderer,
+                            );
+                        let to = tab_at(x, reorder.slot, reorder.count);
+                        if to != index {
+                            shell.publish((reorder.on_move)(index, to));
+                        }
+                        drag.moving = Some(to);
+                        shell.request_redraw();
+                        forward_cursor = Cursor::Unavailable;
+                    } else if drag.active {
                         let dx = drag.last - position.x;
                         drag.last = position.x;
                         let mut scroll = operation::scrollable::scroll_by::<()>(
@@ -295,6 +397,42 @@ where
     }
 }
 
+/// How far the strip `id` inside `content` is scrolled, in pixels.
+fn scroll_offset<Message, Theme, Renderer: renderer::Renderer>(
+    id: &Id,
+    content: &mut Element<'_, Message, Theme, Renderer>,
+    child: &mut Tree,
+    layout: Layout<'_>,
+    renderer: &Renderer,
+) -> f32 {
+    struct Offset<'a> {
+        id: &'a Id,
+        x: f32,
+    }
+    impl Operation<()> for Offset<'_> {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<()>)) {
+            operate(self);
+        }
+        fn scrollable(
+            &mut self,
+            id: Option<&Id>,
+            _bounds: Rectangle,
+            _content_bounds: Rectangle,
+            translation: Vector,
+            _state: &mut dyn Scrollable,
+        ) {
+            if id == Some(self.id) {
+                self.x = translation.x;
+            }
+        }
+    }
+    let mut offset = Offset { id, x: 0.0 };
+    content
+        .as_widget_mut()
+        .operate(child, layout, renderer, &mut offset);
+    offset.x
+}
+
 /// The smallest scroll offset that shows `start..end` in a viewport of
 /// `width` currently scrolled to `offset`, or `None` if it is already visible.
 fn reveal_offset(start: f32, end: f32, offset: f32, width: f32) -> Option<f32> {
@@ -372,6 +510,17 @@ mod tests {
             sideways(mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 }, true),
             None
         );
+    }
+
+    #[test]
+    fn the_tab_under_the_pointer() {
+        assert_eq!(tab_at(0.0, 220.0, 5), 0);
+        assert_eq!(tab_at(219.0, 220.0, 5), 0);
+        assert_eq!(tab_at(220.0, 220.0, 5), 1);
+        // Past the last tab, or before the first: the end tabs.
+        assert_eq!(tab_at(5000.0, 220.0, 5), 4);
+        assert_eq!(tab_at(-40.0, 220.0, 5), 0);
+        assert_eq!(tab_at(10.0, 220.0, 0), 0);
     }
 
     #[test]

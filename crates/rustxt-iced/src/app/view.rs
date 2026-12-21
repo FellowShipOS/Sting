@@ -182,6 +182,11 @@ impl App {
                         ))
                         .width(Fill)
                         .height(34)
+                )
+                .on_reorder(
+                    TAB_WIDTH + TAB_SPACING,
+                    self.docs.len(),
+                    Message::MoveTab
                 ),
                 button(container(icon(Icon::Plus)).center(Fill))
                     .width(36)

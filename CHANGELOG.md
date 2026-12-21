@@ -1,5 +1,11 @@
 # Sting changelog
 
+## Unreleased
+
+- Tabs can be put in a different order: hold Ctrl (or Alt) and drag a tab.
+  The strip scrolls when the tab reaches either end, and the new order is
+  kept for the next start. A plain drag still scrolls the strip.
+
 ## 0.3.0 — 2026-12-19
 
 - Tabs that do not fit on screen are easier to reach: the mouse wheel now

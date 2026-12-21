@@ -315,6 +315,15 @@ impl App {
                 self.report(result);
                 return operation::focus(EDITOR);
             }
+            Message::MoveTab(from, to) => {
+                if from < self.docs.len() && to < self.docs.len() && from != to {
+                    let doc = self.docs.remove(from);
+                    self.docs.insert(to, doc);
+                    self.active = moved_index(self.active, from, to);
+                    let result = self.persist();
+                    self.report(result);
+                }
+            }
             Message::Close(index) => {
                 if index >= self.docs.len() {
                     return Task::none();
@@ -555,9 +564,32 @@ fn prune_print_files(dir: &Path, max_age: Duration) {
     }
 }
 
+/// Where the tab at `index` is after the tab at `from` moved to `to`.
+fn moved_index(index: usize, from: usize, to: usize) -> usize {
+    if index == from {
+        to
+    } else if from < index && index <= to {
+        index - 1
+    } else if to <= index && index < from {
+        index + 1
+    } else {
+        index
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_active_tab_follows_a_move() {
+        // Tabs a b c d e, the active one is c (2).
+        assert_eq!(moved_index(2, 2, 4), 4); // c itself moves to the end
+        assert_eq!(moved_index(2, 0, 3), 1); // a moves past c
+        assert_eq!(moved_index(2, 4, 0), 3); // e moves before c
+        assert_eq!(moved_index(2, 3, 4), 2); // d and e swap, after c
+        assert_eq!(moved_index(2, 0, 1), 2); // a and b swap, before c
+    }
 
     #[test]
     fn print_files_are_private_random_and_pruned() {

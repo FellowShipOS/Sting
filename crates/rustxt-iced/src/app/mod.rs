@@ -487,6 +487,7 @@ impl App {
             | Message::SaveNext
             | Message::SavePicked(..)
             | Message::Select(_)
+            | Message::MoveTab(..)
             | Message::Close(_)
             | Message::Quit
             | Message::ReopenLast

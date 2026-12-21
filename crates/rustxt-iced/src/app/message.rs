@@ -28,6 +28,8 @@ pub enum Message {
     SaveNext,
     SavePicked(String, Option<PathBuf>),
     Select(usize),
+    /// Ctrl+drag or Alt+drag took a tab from one place to another.
+    MoveTab(usize, usize),
     Close(usize),
     CloseActive,
     NextTab(bool),

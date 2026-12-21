@@ -59,7 +59,7 @@ impl App {
                     self.speech_key_saved = true;
                 }
                 self.report(
-                    result.map_err(|e| format!("The key could not be kept in the keyring: {e}")),
+                    result.map_err(|e| format!("The key could not be saved in the keyring: {e}")),
                 );
             }
             Message::SpeechKeyRemove => {
@@ -215,7 +215,7 @@ impl App {
                         .width(160)
                         .size(UI)
                         .style(input_style),
-                    button(text("Keep").size(UI)).style(flat).on_press_maybe(
+                    button(text("Save").size(UI)).style(flat).on_press_maybe(
                         (!self.speech_key.trim().is_empty()).then_some(Message::SpeechKeySave)
                     ),
                 ]
@@ -227,9 +227,9 @@ impl App {
                 colors,
                 "API key",
                 if self.speech_key_saved {
-                    "Kept in the system keyring".into()
+                    "Saved in the system keyring".into()
                 } else {
-                    "Kept in the system keyring, never in Sting's settings file".into()
+                    "Saved in the system keyring, never in Sting's settings file".into()
                 },
                 control,
             ));

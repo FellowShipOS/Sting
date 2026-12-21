@@ -1,5 +1,10 @@
 # Sting changelog
 
+## Unreleased
+
+- Settings → Read aloud and Settings → Dictation: the API key button says
+  Save (it said Keep), and a saved key shows Saved.
+
 ## 0.5.0 — 2026-12-21
 
 - Dictation: Edit → Dictate or Ctrl+Shift+D starts listening; press it again

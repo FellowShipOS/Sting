@@ -62,7 +62,7 @@ impl App {
                     }
                 }
                 self.report(
-                    result.map_err(|e| format!("The key could not be kept in the keyring: {e}")),
+                    result.map_err(|e| format!("The key could not be saved in the keyring: {e}")),
                 );
             }
             Message::DownloadModel => {
@@ -273,7 +273,7 @@ impl App {
             }
             Engine::ElevenLabs => {
                 let control: Element<'_, Message> = if self.dictation_key_saved {
-                    text("Kept").size(UI).into()
+                    text("Saved").size(UI).into()
                 } else {
                     row![
                         text_input("Paste the key", &self.dictation_key)
@@ -283,7 +283,7 @@ impl App {
                             .width(160)
                             .size(UI)
                             .style(input_style),
-                        button(text("Keep").size(UI)).style(flat).on_press_maybe(
+                        button(text("Save").size(UI)).style(flat).on_press_maybe(
                             (!self.dictation_key.trim().is_empty())
                                 .then_some(Message::DictationKeySave)
                         ),
@@ -295,7 +295,7 @@ impl App {
                 rows = rows.push(separator()).push(super::settings::setting(
                     colors,
                     "API key",
-                    "The same ElevenLabs key as Read aloud, kept in the system keyring".into(),
+                    "The same ElevenLabs key as Read aloud, saved in the system keyring".into(),
                     control,
                 ));
             }

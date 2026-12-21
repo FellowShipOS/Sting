@@ -4,6 +4,8 @@
 
 - Settings → Read aloud and Settings → Dictation: the API key button says
   Save (it said Keep), and a saved key shows Saved.
+- Read aloud with Speechify follows the speed setting; Sting sent a speed
+  Speechify ignores, so it always read at its own pace.
 
 ## 0.5.0 — 2026-12-21
 

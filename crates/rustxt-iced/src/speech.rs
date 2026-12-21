@@ -505,9 +505,13 @@ fn speechify(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
         .replace('<', "&lt;")
         .replace('>', "&gt;");
     let body = serde_json::json!({
-        "input": format!("<speak><prosody rate=\"{}%\">{escaped}</prosody></speak>", voice.speed),
+        "input": format!(
+            "<speak><prosody rate=\"{}\">{escaped}</prosody></speak>",
+            speechify_rate(voice.speed)
+        ),
         "voice_id": id,
         "audio_format": "wav",
+        "output_format": "wav_24000",
     });
     let answer = post(
         "https://api.speechify.ai/v1/audio/speech",
@@ -525,6 +529,12 @@ fn speechify(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
         .ok_or_else(|| "Speechify sent no audio.".to_string())?;
     let bytes = base64(audio).ok_or_else(|| "Speechify's audio could not be read.".to_string())?;
     std::fs::write(out, bytes).map_err(|e| e.to_string())
+}
+
+/// Speechify's SSML rate is a signed change from normal speed, `-50%` at the
+/// slowest; a bare `50%` is not a value it knows, and it ignores those.
+fn speechify_rate(speed: u32) -> String {
+    format!("{:+}%", (speed as i64 - 100).max(-50))
 }
 
 /// Mono 16-bit PCM wrapped as a WAV file.
@@ -657,6 +667,14 @@ mod tests {
         assert_eq!(&file[8..12], b"WAVE");
         assert_eq!(file.len(), 48);
         assert_eq!(u32::from_le_bytes(file[24..28].try_into().unwrap()), 22050);
+    }
+
+    #[test]
+    fn speechify_rate_is_a_signed_change() {
+        assert_eq!(speechify_rate(50), "-50%");
+        assert_eq!(speechify_rate(100), "+0%");
+        assert_eq!(speechify_rate(150), "+50%");
+        assert_eq!(speechify_rate(200), "+100%");
     }
 
     #[test]

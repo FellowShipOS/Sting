@@ -3068,7 +3068,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rustxt-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "notify",
  "rusqlite",
@@ -3438,7 +3438,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "sting"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "fellowship-theme",

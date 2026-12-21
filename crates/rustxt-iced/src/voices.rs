@@ -114,6 +114,28 @@ pub fn piper_files(name: &str, dir: &Path) -> [PathBuf; 2] {
     ]
 }
 
+/// The size of a listed Piper voice's model, in bytes, for the progress bar.
+pub fn piper_size(name: &str) -> Option<u64> {
+    let size = match name {
+        "en_US-amy-medium" => 63221984,
+        "en_US-lessac-medium" => 63201294,
+        "en_US-kristin-medium" => 63531379,
+        "en_US-hfc_female-medium" => 63221984,
+        "en_US-ryan-medium" => 63221984,
+        "en_US-joe-medium" => 63221984,
+        "en_US-john-medium" => 63531379,
+        "en_US-norman-medium" => 63531379,
+        "en_US-hfc_male-medium" => 63221984,
+        "en_GB-alba-medium" => 63221984,
+        "en_GB-cori-medium" => 63221984,
+        "en_GB-jenny_dioco-medium" => 63221984,
+        "en_GB-alan-medium" => 63221984,
+        "en_GB-northern_english_male-medium" => 63221984,
+        _ => return None,
+    };
+    Some(size)
+}
+
 pub fn piper_label(name: &str) -> Option<&'static str> {
     PIPER.iter().find(|(id, _)| *id == name).map(|(_, l)| *l)
 }
@@ -414,6 +436,7 @@ mod tests {
         assert!(piper_urls("custom").is_none());
         for (name, _) in PIPER {
             assert!(piper_urls(name).is_some(), "{name}");
+            assert!(piper_size(name).is_some(), "{name}");
         }
     }
 

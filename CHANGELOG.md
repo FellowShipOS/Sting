@@ -13,8 +13,13 @@
   chosen.
 - ElevenLabs' default voice is Sarah: Rachel, the old default, is no longer
   one of its stock voices.
-- Sting won't start Debian's `piper` package, an app for configuring gaming
-  mice that shares Piper text to speech's name; it says so instead.
+- Piper runs as `piper-tts` (FellowshipOS's `piper-tts` package, Piper 1.9),
+  never as `piper`: Debian's `piper` is an unrelated app for gaming mice.
+- Settings → Read aloud → Piper voices switches Piper on or off. Piper is in
+  the Voice menu only when it is switched on and installed; when it isn't
+  installed, the switch says where to turn it on.
+- Choosing a Piper voice that isn't downloaded yet downloads it at once, in a
+  window with a progress bar and Cancel.
 - Whisper models and Piper voices download through the same code; a download
   that fails or is stopped leaves no partial file.
 

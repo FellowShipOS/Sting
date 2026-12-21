@@ -411,7 +411,7 @@ pub fn piper_model(voice: &Voice) -> Result<PathBuf, String> {
     models.sort();
     models.into_iter().next().ok_or_else(|| {
         format!(
-            "Piper has no voices yet: choose one in Settings → Read aloud and press Download, or put a voice (its .onnx and .onnx.json files) in {}.",
+            "Piper has no voices yet: choose one in Settings → Read aloud → Which voice and it downloads, or put a voice (its .onnx and .onnx.json files) in {}.",
             voice.voices_dir.display()
         )
     })
@@ -419,23 +419,15 @@ pub fn piper_model(voice: &Voice) -> Result<PathBuf, String> {
 
 fn piper(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     let model = piper_model(voice)?;
-    if piper_is_mouse_app() {
-        return Err(
-            "The `piper` on this computer is the app for gaming mice, not Piper \
-                    text to speech, so Sting won't start it. Choose another voice, or \
-                    install Piper text to speech."
-                .into(),
-        );
-    }
-    let mut command = Command::new("piper");
+    let mut command = Command::new(PIPER);
     command
         .arg("--model")
         .arg(&model)
-        .arg("--output_file")
+        .arg("--output-file")
         .arg(out)
-        .arg("--length_scale")
+        .arg("--length-scale")
         .arg(format!("{:.2}", 100.0 / voice.speed.max(1) as f32));
-    run(command, Some(text.as_bytes()), "piper", "piper-tts").map(drop)
+    run(command, Some(text.as_bytes()), PIPER, "piper-tts").map(drop)
 }
 
 /// Send a JSON body to `url` with `curl`; the headers, key included, go on
@@ -564,30 +556,15 @@ fn service_message(body: &[u8]) -> Option<String> {
     (!said.is_empty()).then(|| format!("The speech service said: {said}"))
 }
 
-/// Whether the `piper` found first in PATH is Debian's `piper` package, a
-/// Python app for configuring gaming mice (libratbag), which shares the
-/// name with Piper text to speech and would open a window instead of talking.
-fn piper_is_mouse_app() -> bool {
-    let Some(path) = std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths)
-            .map(|dir| dir.join("piper"))
-            .find(|p| p.is_file())
-    }) else {
-        return false;
-    };
-    let mut head = [0u8; 4096];
-    let n = std::fs::File::open(&path)
-        .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
-        .unwrap_or(0);
-    let head = &head[..n];
-    head.starts_with(b"#!")
-        && (contains(head, b"ratbag")
-            || contains(head, b"gi.repository")
-            || contains(head, b"piper.application"))
-}
+/// The Piper command FellowshipOS's `piper-tts` package installs. (Debian's
+/// own `piper` is an unrelated app for gaming mice, so Sting never runs a
+/// program by that name.)
+pub const PIPER: &str = "piper-tts";
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
+/// Whether Piper is installed: `piper-tts` is somewhere on PATH.
+pub fn piper_available() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(PIPER).is_file()))
 }
 
 /// Speechify's SSML rate is a signed change from normal speed, `-50%` at the

@@ -212,8 +212,10 @@ pub struct App {
     voice_fetch: Option<VoiceFetch>,
     /// Why the account's voices could not be had, until the next try.
     voice_fetch_error: Option<String>,
-    /// A Piper voice being downloaded.
-    voice_download: Option<crate::download::Download>,
+    /// A Piper voice being downloaded, and its size in bytes when known.
+    voice_download: Option<(crate::download::Download, Option<u64>)>,
+    /// Whether `piper-tts` is installed (checked when Settings opens).
+    piper_installed: bool,
 }
 
 /// The answer to asking a service for its voices, from a background thread.
@@ -337,6 +339,7 @@ impl App {
             voice_fetch: None,
             voice_fetch_error: None,
             voice_download: None,
+            piper_installed: crate::speech::piper_available(),
         };
         for path in arguments {
             app.open_path(path);
@@ -593,6 +596,7 @@ impl App {
             | Message::SpeechKeySave
             | Message::SpeechKeyRemove
             | Message::RefreshVoices
+            | Message::SpeechPiper(_)
             | Message::DownloadVoice
             | Message::CancelVoiceDownload => self.update_speech(message),
             Message::Dictate

@@ -125,6 +125,8 @@ pub struct SpeechConfig {
     pub voice: String,
     /// Reading speed as a percentage of normal (50–200).
     pub speed: u32,
+    /// Whether Piper is offered as a voice (when `piper-tts` is installed).
+    pub piper: bool,
 }
 
 impl Default for SpeechConfig {
@@ -133,6 +135,7 @@ impl Default for SpeechConfig {
             voice_provider: "espeak".into(),
             voice: String::new(),
             speed: 100,
+            piper: true,
         }
     }
 }

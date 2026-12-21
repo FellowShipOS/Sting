@@ -130,6 +130,7 @@ impl App {
                 self.speech_key_saved =
                     provider.needs_key() && crate::speech::keys::get(provider).is_some();
                 self.refresh_dictation_key();
+                self.piper_installed = crate::speech::piper_available();
                 self.refresh_voices(false);
             }
             Message::Wrap(value) => {

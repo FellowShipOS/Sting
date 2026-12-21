@@ -5,7 +5,10 @@ use super::{App, Message, CAPTION, UI};
 use crate::speech::{keys, Provider, Reader, Voice};
 use crate::voices::{self, VoiceChoice};
 use iced::{
-    widget::{button, column, container, pick_list, row, slider, space, text, text_input},
+    widget::{
+        button, column, container, pick_list, progress_bar, row, slider, space, text, text_input,
+        toggler,
+    },
     Element, Fill, Task, Theme,
 };
 use std::time::Instant;
@@ -46,6 +49,12 @@ impl App {
                 return self.save_settings();
             }
             Message::SpeechVoice(voice) => {
+                // A Piper voice that isn't here yet starts downloading at once.
+                if self.provider() == Provider::Piper
+                    && !voices::piper_installed(&voice, &self.voices_dir())
+                {
+                    self.start_voice_download(&voice);
+                }
                 self.config.speech.voice = voice;
                 self.settings_dirty = Some(Instant::now());
             }
@@ -76,26 +85,20 @@ impl App {
             }
             Message::RefreshVoices => self.refresh_voices(true),
             Message::DownloadVoice => {
-                let name = self.piper_choice();
-                if self.voice_download.is_none() {
-                    if let (Some(name), Some(urls)) =
-                        (name.clone(), name.as_deref().and_then(voices::piper_urls))
-                    {
-                        let dir = self.voices_dir();
-                        let files = voices::piper_files(&name, &dir);
-                        let label = voices::piper_label(&name).unwrap_or(&name).to_string();
-                        let [model, config] = urls;
-                        let [model_file, config_file] = files;
-                        match crate::download::Download::start(
-                            &label,
-                            "The Piper voice",
-                            vec![(model, model_file), (config, config_file)],
-                        ) {
-                            Ok(download) => self.voice_download = Some(download),
-                            Err(e) => self.report(Err(e)),
-                        }
-                    }
+                if let Some(name) = self.piper_choice() {
+                    self.start_voice_download(&name);
                 }
+            }
+            Message::SpeechPiper(on) => {
+                self.config.speech.piper = on;
+                if !on && self.provider() == Provider::Piper {
+                    self.reader = None;
+                    self.voice_download = None;
+                    self.config.speech.voice_provider = Provider::Espeak.id().into();
+                    self.config.speech.voice.clear();
+                    self.refresh_voices(false);
+                }
+                return self.save_settings();
             }
             Message::CancelVoiceDownload => self.voice_download = None,
             _ => unreachable!("not a speech message"),
@@ -135,6 +138,74 @@ impl App {
 
     fn voices_dir(&self) -> std::path::PathBuf {
         self.paths.data_dir.join("voices")
+    }
+
+    fn start_voice_download(&mut self, name: &str) {
+        if self.voice_download.is_some() {
+            return;
+        }
+        let Some([model, config]) = voices::piper_urls(name) else {
+            return;
+        };
+        let [model_file, config_file] = voices::piper_files(name, &self.voices_dir());
+        let label = voices::piper_label(name).unwrap_or(name).to_string();
+        match crate::download::Download::start(
+            &label,
+            "The Piper voice",
+            vec![(model, model_file), (config, config_file)],
+        ) {
+            Ok(download) => self.voice_download = Some((download, voices::piper_size(name))),
+            Err(e) => self.report(Err(e)),
+        }
+    }
+
+    /// The services the Voice menu offers: Piper only when it is switched
+    /// on and installed (or already chosen, so the menu can show it).
+    fn offered_providers(&self) -> Vec<Provider> {
+        Provider::ALL
+            .into_iter()
+            .filter(|p| {
+                *p != Provider::Piper
+                    || (self.config.speech.piper && self.piper_installed)
+                    || self.provider() == Provider::Piper
+            })
+            .collect()
+    }
+
+    /// The window shown while a Piper voice downloads: a progress bar and
+    /// Cancel.
+    pub(super) fn voice_download_dialog(&self) -> Option<Element<'_, Message>> {
+        let (download, size) = self.voice_download.as_ref()?;
+        let done = download.bytes();
+        let (bar, amount): (Element<'_, Message>, String) = match size {
+            Some(size) if *size > 0 => (
+                progress_bar(0.0..=*size as f32, done.min(*size) as f32)
+                    .girth(10)
+                    .into(),
+                format!("{} of {} MB", done / 1_000_000, size / 1_000_000),
+            ),
+            _ => (
+                space::horizontal().height(10).into(),
+                format!("{} MB so far", done / 1_000_000),
+            ),
+        };
+        Some(
+            column![
+                text("Downloading voice").size(20),
+                text(format!(
+                    "Now downloading {}, please wait. Piper voices come from the Piper project on Hugging Face.",
+                    download.label
+                )),
+                bar,
+                text(amount).size(CAPTION),
+                row![
+                    space::horizontal(),
+                    button(text("Cancel")).on_press(Message::CancelVoiceDownload)
+                ],
+            ]
+            .spacing(14)
+            .into(),
+        )
     }
 
     /// Fill the voice menu for the chosen provider: the built-in list, or
@@ -213,7 +284,7 @@ impl App {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.voice_fetch = None,
             }
         }
-        if let Some(result) = self.voice_download.as_mut().and_then(|d| d.poll()) {
+        if let Some(result) = self.voice_download.as_mut().and_then(|(d, _)| d.poll()) {
             self.voice_download = None;
             match result {
                 Ok(()) => self.refresh_voices(false),
@@ -296,34 +367,21 @@ impl App {
     fn piper_file_row(&self) -> Option<Element<'_, Message>> {
         let colors = self.colors();
         let flat = move |theme: &Theme, status| colors.get(theme).flat(status, false);
-        let (subtitle, control): (String, Element<'_, Message>) = match &self.voice_download {
-            Some(download) => (
-                format!(
-                    "Downloading {} · {} MB",
-                    download.label,
-                    download.progress()
-                ),
-                button(text("Stop").size(UI))
-                    .style(flat)
-                    .on_press(Message::CancelVoiceDownload)
-                    .into(),
-            ),
-            None => {
-                let name = self.piper_choice()?;
-                if voices::piper_installed(&name, &self.voices_dir()) {
-                    return None;
-                }
-                voices::piper_urls(&name)?;
-                (
-                    "Not downloaded yet. Piper voices come from the Piper project on Hugging Face (about 63 MB)."
-                        .into(),
-                    button(text("Download").size(UI))
-                        .style(flat)
-                        .on_press(Message::DownloadVoice)
-                        .into(),
-                )
-            }
-        };
+        if self.voice_download.is_some() {
+            return None;
+        }
+        let name = self.piper_choice()?;
+        if voices::piper_installed(&name, &self.voices_dir()) {
+            return None;
+        }
+        voices::piper_urls(&name)?;
+        let subtitle: String =
+            "Not downloaded yet. Piper voices come from the Piper project on Hugging Face (about 63 MB)."
+                .into();
+        let control: Element<'_, Message> = button(text("Download").size(UI))
+            .style(flat)
+            .on_press(Message::DownloadVoice)
+            .into();
         Some(super::settings::setting(colors, "Voice file", subtitle, control).into())
     }
 
@@ -383,8 +441,8 @@ impl App {
             super::settings::setting(
                 colors,
                 "Voice",
-                "The system voice works offline. Piper sounds natural and works offline once a voice is added. ElevenLabs and Speechify need an API key and the internet.".into(),
-                pick_list(Provider::ALL, Some(provider), Message::SpeechProvider)
+                "The system voice and Piper work offline. ElevenLabs and Speechify need an API key and the internet.".into(),
+                pick_list(self.offered_providers(), Some(provider), Message::SpeechProvider)
                     .text_size(UI)
                     .style(pick_style)
                     .into()
@@ -441,6 +499,25 @@ impl App {
                 control,
             ));
         }
+        let piper_hint = if !self.piper_installed {
+            if cfg!(feature = "fellowship") {
+                "Natural voices that work offline. Piper isn't installed: turn it on in Settings → Accessibility → Read aloud."
+            } else {
+                "Natural voices that work offline. Piper isn't installed: install the piper-tts command."
+            }
+        } else if self.config.speech.piper {
+            "Natural voices that work offline. Off hides Piper from the Voice menu."
+        } else {
+            "Natural voices that work offline. On adds Piper to the Voice menu."
+        };
+        rows = rows.push(separator()).push(super::settings::setting(
+            colors,
+            "Piper voices",
+            piper_hint.into(),
+            toggler(self.config.speech.piper)
+                .on_toggle(Message::SpeechPiper)
+                .into(),
+        ));
         rows = rows.push(separator()).push(super::settings::setting(
             colors,
             "Try it",

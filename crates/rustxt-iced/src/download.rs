@@ -64,12 +64,16 @@ impl Download {
 
     /// Megabytes so far.
     pub fn progress(&self) -> u64 {
+        self.bytes() / 1_000_000
+    }
+
+    /// Bytes so far.
+    pub fn bytes(&self) -> u64 {
         self.files
             .iter()
             .filter_map(|(part, _)| std::fs::metadata(part).ok())
             .map(|m| m.len())
-            .sum::<u64>()
-            / 1_000_000
+            .sum()
     }
 
     /// `None` while downloading; then whether it worked.

@@ -438,7 +438,7 @@ impl App {
             );
         }
         if self.settings_open {
-            return widget::stack![
+            let settings: Element<'_, Message> = widget::stack![
                 base,
                 widget::opaque(
                     container(self.settings_panel())
@@ -453,6 +453,13 @@ impl App {
                 )
             ]
             .into();
+            return match self.voice_download_dialog() {
+                Some(dialog) => modal(settings, colors, dialog),
+                None => settings,
+            };
+        }
+        if let Some(dialog) = self.voice_download_dialog() {
+            return modal(base, colors, dialog);
         }
 
         if self.about_open {

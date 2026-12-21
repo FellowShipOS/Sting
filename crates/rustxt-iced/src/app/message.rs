@@ -43,6 +43,8 @@ pub enum Message {
     SpeechKeyRemove,
     /// Ask ElevenLabs or Speechify for the account's voices again.
     RefreshVoices,
+    /// Offer Piper as a voice, or not.
+    SpeechPiper(bool),
     /// Download the chosen Piper voice.
     DownloadVoice,
     CancelVoiceDownload,

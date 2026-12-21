@@ -21,6 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod dictation;
 mod documents;
 mod find;
 mod menus;
@@ -197,6 +198,14 @@ pub struct App {
     speech_key: String,
     /// Whether the chosen read-aloud service has a key in the keyring.
     speech_key_saved: bool,
+    /// Dictating, while it lasts, and the ID of the tab the words go into.
+    dictation: Option<(crate::dictation::Dictation, String)>,
+    /// A Whisper model being downloaded.
+    download: Option<crate::dictation::Download>,
+    /// An ElevenLabs key being typed in Settings → Dictation.
+    dictation_key: String,
+    /// Whether ElevenLabs has a key in the keyring.
+    dictation_key_saved: bool,
 }
 
 impl App {
@@ -306,6 +315,10 @@ impl App {
             reader: None,
             speech_key: String::new(),
             speech_key_saved: false,
+            dictation: None,
+            download: None,
+            dictation_key: String::new(),
+            dictation_key_saved: false,
         };
         for path in arguments {
             app.open_path(path);
@@ -351,7 +364,11 @@ impl App {
         let period = tick_period(
             &self.docs,
             self.active,
-            self.settings_dirty.is_some() || self.layout_dirty.is_some() || self.reading(),
+            self.settings_dirty.is_some()
+                || self.layout_dirty.is_some()
+                || self.reading()
+                || self.dictating()
+                || self.download.is_some(),
             self.reload.load(Ordering::Relaxed),
         );
         Subscription::batch([
@@ -460,6 +477,7 @@ impl App {
                     | Message::Find(_)
                     | Message::FindNext(_)
                     | Message::Date
+                    | Message::Dictate
                     | Message::CloseActive
                     | Message::NextTab(_)
                     | Message::New
@@ -481,6 +499,7 @@ impl App {
                     | Message::Pasted(_)
                     | Message::Delete
                     | Message::Date
+                    | Message::Dictate
             )
         {
             return Task::none();
@@ -553,6 +572,15 @@ impl App {
             | Message::SpeechKey(_)
             | Message::SpeechKeySave
             | Message::SpeechKeyRemove => self.update_speech(message),
+            Message::Dictate
+            | Message::CancelDictation
+            | Message::DictationEngine(_)
+            | Message::DictationModel(_)
+            | Message::DictationLanguage(_)
+            | Message::DictationKey(_)
+            | Message::DictationKeySave
+            | Message::DownloadModel
+            | Message::CancelDownload => self.update_dictation(message),
             Message::CloseMenu | Message::Submenu(_) | Message::Menu(_) => {
                 self.update_menus(message)
             }

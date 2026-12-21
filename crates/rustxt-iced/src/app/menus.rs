@@ -76,6 +76,15 @@ impl App {
                     "Shift+Ctrl+U",
                     Message::ReadAloud,
                 ),
+                (
+                    if self.dictating() {
+                        "Stop dictating"
+                    } else {
+                        "Dictate"
+                    },
+                    "Shift+Ctrl+D",
+                    Message::Dictate,
+                ),
             ],
             Menu::View => vec![
                 ("Zoom", "", Message::Submenu(Some(Menu::Zoom))),
@@ -300,6 +309,7 @@ pub(super) fn shortcut(key: Key<&str>, modifiers: keyboard::Modifiers) -> Option
                 "p" => Some(Message::Print),
                 "m" if modifiers.shift() => Some(Message::CycleMarkdown),
                 "u" if modifiers.shift() => Some(Message::ReadAloud),
+                "d" if modifiers.shift() => Some(Message::Dictate),
                 "," => Some(Message::Settings),
                 "+" | "=" => Some(Message::ZoomBy(10)),
                 "-" => Some(Message::ZoomBy(-10)),

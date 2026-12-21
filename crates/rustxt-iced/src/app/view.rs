@@ -322,6 +322,9 @@ impl App {
         if let Some(bar) = self.reading_bar() {
             body = body.push(separator()).push(bar);
         }
+        if let Some(bar) = self.dictation_bar() {
+            body = body.push(separator()).push(bar);
+        }
         if self.config.window.status_bar {
             let cursor = doc.content.cursor().position;
             let column = doc

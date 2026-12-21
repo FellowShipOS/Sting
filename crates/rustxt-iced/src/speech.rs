@@ -197,7 +197,7 @@ impl Drop for Reader {
     }
 }
 
-fn unique() -> u128 {
+pub(crate) fn unique() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -324,7 +324,7 @@ pub fn synthesize(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
     }
 }
 
-fn run(
+pub(crate) fn run(
     mut command: Command,
     input: Option<&[u8]>,
     program: &str,
@@ -528,7 +528,7 @@ fn speechify(voice: &Voice, text: &str, out: &Path) -> Result<(), String> {
 }
 
 /// Mono 16-bit PCM wrapped as a WAV file.
-fn wav(pcm: &[u8], rate: u32) -> Vec<u8> {
+pub(crate) fn wav(pcm: &[u8], rate: u32) -> Vec<u8> {
     let mut file = Vec::with_capacity(pcm.len() + 44);
     let len = pcm.len() as u32;
     file.extend_from_slice(b"RIFF");

@@ -1,5 +1,17 @@
 # Sting changelog
 
+## Unreleased
+
+- Dictation: Edit → Dictate or Ctrl+Shift+D starts listening; press it again
+  (or Done) and what was said is typed where the cursor is, in the tab
+  dictation began in. A bar shows how long it has listened, with Done and
+  Cancel. Settings → Dictation chooses Whisper on this computer (the default;
+  whisper.cpp's `whisper-cli`, with a model Sting downloads into
+  `~/.local/share/sting/whisper`) or ElevenLabs over the internet, which uses
+  the same keyring key as read aloud. The microphone is recorded with
+  PipeWire's `pw-record`; the sound stays in memory and its temporary file is
+  removed as soon as it has been turned into text.
+
 ## 0.4.0 — 2026-12-21
 
 - Tabs can be put in a different order: hold Ctrl (or Alt) and drag a tab.

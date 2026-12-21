@@ -129,6 +129,7 @@ impl App {
                 let provider = crate::speech::Provider::from_id(&self.config.speech.voice_provider);
                 self.speech_key_saved =
                     provider.needs_key() && crate::speech::keys::get(provider).is_some();
+                self.refresh_dictation_key();
             }
             Message::Wrap(value) => {
                 self.menu = None;
@@ -487,6 +488,9 @@ impl App {
             space::vertical().height(12),
             text("Read aloud").size(UI).font(bold_font()),
             self.speech_settings(),
+            space::vertical().height(12),
+            text("Dictation").size(UI).font(bold_font()),
+            self.dictation_settings(),
             space::vertical().height(12),
             text("Configuration files").size(UI).font(bold_font()),
             text("Edits made to these files apply immediately.")

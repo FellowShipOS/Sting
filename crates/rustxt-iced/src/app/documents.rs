@@ -170,6 +170,7 @@ impl App {
             }
             Message::Tick => {
                 self.poll_reading();
+                self.poll_dictation();
                 #[cfg(feature = "fellowship")]
                 if self.config.appearance.theme == "fellowship"
                     && crate::fellowship::reload_if_changed()

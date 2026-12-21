@@ -41,6 +41,7 @@ pub struct Config {
     pub programming: ProgrammingConfig,
     pub window: WindowConfig,
     pub speech: SpeechConfig,
+    pub dictation: DictationConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -132,6 +133,29 @@ impl Default for SpeechConfig {
             voice_provider: "espeak".into(),
             voice: String::new(),
             speed: 100,
+        }
+    }
+}
+
+/// Dictation: what turns speech into text. API keys are never stored here;
+/// ElevenLabs uses the key kept in the system keyring for read aloud.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DictationConfig {
+    /// `whisper` (whisper.cpp on this computer, the default) or `elevenlabs`.
+    pub engine: String,
+    /// The Whisper model: `base.en`, `small.en`, `tiny.en` or `base`.
+    pub model: String,
+    /// ISO 639-1 language code such as `en`; empty lets the engine tell.
+    pub language: String,
+}
+
+impl Default for DictationConfig {
+    fn default() -> Self {
+        Self {
+            engine: "whisper".into(),
+            model: "base.en".into(),
+            language: String::new(),
         }
     }
 }

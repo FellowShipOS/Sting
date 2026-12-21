@@ -76,7 +76,7 @@ impl std::fmt::Display for Provider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Provider::Espeak => "System voice (espeak)",
-            Provider::Piper => "Piper (offline)",
+            Provider::Piper => "Piper",
             Provider::ElevenLabs => "ElevenLabs",
             Provider::Speechify => "Speechify",
         })

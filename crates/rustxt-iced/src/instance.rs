@@ -95,7 +95,15 @@ mod tests {
         assert_eq!(first.receive().unwrap(), vec![paths]);
         assert!(first.receive().unwrap().is_empty());
         drop(first);
-        assert!(Instance::acquire(dir.path(), &[]).unwrap().is_some());
+        // Another test starting a program at this moment briefly holds a
+        // copy of the lock's file (between fork and exec), so allow a moment.
+        let released = (0..50).any(|_| {
+            Instance::acquire(dir.path(), &[]).unwrap().is_some() || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                false
+            }
+        });
+        assert!(released);
     }
     #[test]
     fn unparsable_inbox_files_are_set_aside_and_a_missing_inbox_is_recreated() {

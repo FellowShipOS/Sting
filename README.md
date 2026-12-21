@@ -10,6 +10,20 @@ from [RusTXT v0.6.0](UPSTREAM.md) and its native Iced editing/recovery engine.
 
 - Fast tabs, undo/redo, find and regex replace, go-to-line, word wrap, zoom,
   UTF-8 and LF/CRLF handling, native open/save dialogs and file drag-and-drop.
+- Tabs that don't fit stay reachable: the mouse wheel or a drag scrolls the
+  tab strip, and Ctrl+drag (or Alt+drag) puts tabs in a different order.
+- Read aloud (`Ctrl+Shift+U`) reads the selection or the whole tab, with
+  Pause and Stop. Voices: the system voice (espeak-ng, the default), Piper on
+  this computer, or ElevenLabs and Speechify over the internet, each with a
+  menu of voices. Piper voices download when chosen.
+- Dictation (`Ctrl+Shift+D` or the Dictate button in the status bar) types
+  as you talk. The words being spoken show greyed at the cursor and become
+  text when you pause. Choose Whisper on this computer (the default), Live
+  word-by-word on this computer (NVIDIA's Nemotron streaming model through
+  sherpa-onnx, English only), or ElevenLabs over the internet.
+- API keys for ElevenLabs and Speechify are kept in the system keyring, never
+  in the config file. Recordings stay in memory and are discarded once they
+  have been turned into text.
 - Session order, active tab, cursor, viewport and undo history restored across
   restarts. Untitled and unsaved text is snapshotted while editing; closing a
   tab keeps it reopenable, and permanent discard requires confirmation.
@@ -50,6 +64,13 @@ sudo apt install build-essential pkg-config libxkbcommon-dev \
   libxkbcommon-x11-0 libwayland-dev libfontconfig1-dev libx11-dev \
   libx11-xcb1 libxcursor1 libxrandr-dev libxi-dev
 ```
+
+Speech uses tools found at run time, and each feature simply stays off when
+its tool is missing: `pw-play` and `pw-record` (PipeWire), `espeak-ng`,
+`piper-tts`, `whisper-cli` (whisper.cpp), `sherpa-onnx-stream` (a small
+FellowshipOS package) and `curl` for the online services. Whisper models,
+Piper voices and the Live model are downloaded from Settings into
+`~/.local/share/sting`.
 
 Linux file dialogs use the XDG desktop portal. No browser runtime is required
 by the editor or Markdown preview. Printing opens a private local print view

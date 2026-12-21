@@ -563,8 +563,13 @@ pub const PIPER: &str = "piper-tts";
 
 /// Whether Piper is installed: `piper-tts` is somewhere on PATH.
 pub fn piper_available() -> bool {
+    on_path(PIPER)
+}
+
+/// Whether the program `name` is somewhere on PATH.
+pub fn on_path(name: &str) -> bool {
     std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(PIPER).is_file()))
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(name).is_file()))
 }
 
 /// Speechify's SSML rate is a signed change from normal speed, `-50%` at the

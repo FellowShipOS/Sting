@@ -10,6 +10,10 @@
 //! - `whisper`: whisper.cpp's `whisper-cli` with a model from
 //!   `~/.local/share/sting/whisper`, on this computer (the default). Sting
 //!   can download the model.
+//! - `sherpa`: sherpa-onnx's `sherpa-onnx-stream` (FellowshipOS's package)
+//!   with NVIDIA's Nemotron Speech Streaming model, on this computer. It
+//!   hears word by word: the sound goes straight into it, it says each word
+//!   as it is made out, and it ends phrases at pauses itself.
 //! - `elevenlabs`: ElevenLabs' Scribe over the internet with `curl`, using
 //!   the API key kept for read aloud. The key reaches `curl` on its standard
 //!   input, never on its command line. Only finished phrases are sent (no
@@ -50,15 +54,17 @@ const SHORTEST_CLIP: usize = (RATE as usize) * 6 / 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
     Whisper,
+    Sherpa,
     ElevenLabs,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 2] = [Engine::Whisper, Engine::ElevenLabs];
+    pub const ALL: [Engine; 3] = [Engine::Whisper, Engine::Sherpa, Engine::ElevenLabs];
 
     pub fn id(self) -> &'static str {
         match self {
             Engine::Whisper => "whisper",
+            Engine::Sherpa => "sherpa",
             Engine::ElevenLabs => "elevenlabs",
         }
     }
@@ -73,7 +79,7 @@ impl Engine {
     /// The read-aloud provider whose key this engine uses.
     pub fn key_provider(self) -> Option<Provider> {
         match self {
-            Engine::Whisper => None,
+            Engine::Whisper | Engine::Sherpa => None,
             Engine::ElevenLabs => Some(Provider::ElevenLabs),
         }
     }
@@ -83,6 +89,7 @@ impl std::fmt::Display for Engine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Engine::Whisper => "Whisper (on this computer)",
+            Engine::Sherpa => "Live, word by word (on this computer)",
             Engine::ElevenLabs => "ElevenLabs",
         })
     }
@@ -148,6 +155,56 @@ impl std::fmt::Display for Model {
     }
 }
 
+/// The live model: NVIDIA's Nemotron Speech Streaming (English), as
+/// sherpa-onnx publishes it. It comes as one archive with test recordings;
+/// only the model's files are kept.
+pub struct LiveModel;
+
+impl LiveModel {
+    pub const LABEL: &str = "Nemotron Speech Streaming, English";
+    /// What is downloaded, and what it takes on disk.
+    pub const DOWNLOAD_MB: u64 = 464;
+    pub const SIZE_MB: u64 = 662;
+    const NAME: &str = "nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25";
+    const FILES: [&str; 4] = [
+        "encoder.int8.onnx",
+        "decoder.int8.onnx",
+        "joiner.int8.onnx",
+        "tokens.txt",
+    ];
+
+    /// Where it is kept: `~/.local/share/sting/sherpa/<name>`.
+    pub fn path(dir: &Path) -> PathBuf {
+        dir.join(Self::NAME)
+    }
+
+    pub fn installed(dir: &Path) -> bool {
+        let path = Self::path(dir);
+        Self::FILES.iter().all(|f| path.join(f).is_file())
+    }
+
+    fn url() -> String {
+        format!(
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-{}.tar.bz2",
+            Self::NAME
+        )
+    }
+}
+
+/// Start downloading the live model into `dir`.
+pub fn download_live(dir: &Path) -> Result<Download, String> {
+    Download::start_archive(
+        LiveModel::LABEL,
+        "The live dictation model",
+        &LiveModel::url(),
+        &LiveModel::path(dir),
+        &LiveModel::FILES,
+    )
+}
+
+/// The program live dictation runs (FellowshipOS's sherpa-onnx-stream).
+pub const LIVE: &str = "sherpa-onnx-stream";
+
 /// Everything needed to turn speech into text.
 #[derive(Debug, Clone)]
 pub struct Setup {
@@ -157,6 +214,8 @@ pub struct Setup {
     pub language: String,
     pub key: Option<String>,
     pub models_dir: PathBuf,
+    /// Where the live model is kept.
+    pub live_dir: PathBuf,
     pub cache_dir: PathBuf,
 }
 
@@ -192,6 +251,8 @@ pub struct Dictation {
     sound: Arc<Mutex<Vec<u8>>>,
     reader: Option<std::thread::JoinHandle<String>>,
     started: Instant,
+    /// Live dictation: sherpa-onnx-stream reads the recorder itself.
+    live: bool,
 }
 
 impl Dictation {
@@ -210,6 +271,7 @@ impl Dictation {
             sound: sound.clone(),
             reader: None,
             started: Instant::now(),
+            live: false,
         };
         let child = Command::new("pw-record")
             .args(["--raw", "--format", "s16", "--channels", "1"])
@@ -227,6 +289,11 @@ impl Dictation {
                 return dictation;
             }
         };
+        if setup.engine == Engine::Sherpa {
+            dictation.recorder = Some(child);
+            dictation.start_live(&setup);
+            return dictation;
+        }
         let mut stdout = child.stdout.take().expect("piped");
         let mut stderr = child.stderr.take().expect("piped");
         let heard = sound.clone();
@@ -245,6 +312,105 @@ impl Dictation {
         dictation.recorder = Some(child);
         std::thread::spawn(move || work(&shared, &sound, &setup));
         dictation
+    }
+
+    /// Live dictation: the recorder's sound goes straight into
+    /// sherpa-onnx-stream, whose lines are read as they come.
+    fn start_live(&mut self, setup: &Setup) {
+        let fail = |shared: &Mutex<Shared>, error: String| {
+            shared.lock().unwrap().phase = Phase::Done(Err(error));
+        };
+        if !LiveModel::installed(&setup.live_dir) {
+            self.stop_recorder();
+            return fail(
+                &self.shared,
+                "The live model isn't downloaded yet: Settings → Dictation → Download.".into(),
+            );
+        }
+        let recorder = self.recorder.as_mut().expect("started");
+        let sound = recorder.stdout.take().expect("piped");
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get().clamp(2, 4))
+            .unwrap_or(4);
+        let child = Command::new(LIVE)
+            .arg(LiveModel::path(&setup.live_dir))
+            .arg(threads.to_string())
+            .stdin(sound)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        let mut child = match child {
+            Ok(child) => child,
+            Err(error) => {
+                self.stop_recorder();
+                return fail(
+                    &self.shared,
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        "Live dictation needs sherpa-onnx-stream, which isn't installed (package sherpa-onnx-stream).".into()
+                    } else {
+                        format!("sherpa-onnx-stream could not start: {error}")
+                    },
+                );
+            }
+        };
+        let stdout = child.stdout.take().expect("piped");
+        let stderr = child.stderr.take().expect("piped");
+        // Read as it comes: Debian's onnxruntime writes more notes while
+        // loading than a pipe holds, and would stop until they are read.
+        // The last line that isn't one of those notes is kept for an error.
+        let complaint = std::thread::spawn(move || {
+            use std::io::BufRead;
+            std::io::BufReader::new(stderr)
+                .lines()
+                .map_while(Result::ok)
+                .filter(|l| !l.contains("Schema error") && !l.trim().is_empty())
+                .last()
+        });
+        let shared = self.shared.clone();
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let mut heard = false;
+            for line in std::io::BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                let (kind, text) = line.split_once(' ').unwrap_or((&line, ""));
+                let mut shared = shared.lock().unwrap();
+                if shared.stop == Some(Stop::Cancel) {
+                    break;
+                }
+                match kind {
+                    "PARTIAL" => {
+                        shared.guess = text
+                            .trim_start_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
+                            .to_string()
+                    }
+                    "FINAL" => {
+                        shared.guess.clear();
+                        let text = tidy(text);
+                        if !text.is_empty() {
+                            heard = true;
+                            shared.ready.push(text);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let status = child.wait();
+            let said = complaint.join().ok().flatten();
+            let mut shared = shared.lock().unwrap();
+            if shared.stop == Some(Stop::Cancel) || matches!(shared.phase, Phase::Done(_)) {
+                return;
+            }
+            shared.guess.clear();
+            shared.phase = Phase::Done(match status {
+                Ok(s) if !s.success() => Err(format!(
+                    "Live dictation stopped: {}",
+                    said.as_deref().unwrap_or("sherpa-onnx-stream failed")
+                )),
+                _ if heard || !shared.ready.is_empty() => Ok(()),
+                _ => Err("Nothing was heard.".into()),
+            });
+        });
+        self.live = true;
     }
 
     pub fn phase(&self) -> Phase {
@@ -287,6 +453,17 @@ impl Dictation {
             return;
         }
         let ended_by_itself = self.stop_recorder();
+        if self.live {
+            // sherpa-onnx-stream hears the end of the sound, says the last
+            // phrase and stops; its reader marks the dictation done.
+            let mut shared = self.shared.lock().unwrap();
+            if shared.phase == Phase::Listening {
+                shared.phase = Phase::Transcribing;
+                shared.stop = Some(Stop::Finish);
+            }
+            let _ = ended_by_itself;
+            return;
+        }
         let said = self
             .reader
             .take()
@@ -511,6 +688,7 @@ fn transcribe_in(setup: &Setup, pcm: &[u8], context: &str) -> Result<String, Str
     std::fs::write(&file, wav(pcm, RATE)).map_err(|e| e.to_string())?;
     let result = match setup.engine {
         Engine::Whisper => whisper(setup, &file, context),
+        Engine::Sherpa => Err("Live dictation turns sound into text as it is heard.".into()),
         Engine::ElevenLabs => elevenlabs(setup, &file),
     };
     let _ = std::fs::remove_file(&file);
@@ -626,8 +804,13 @@ pub fn tidy(text: &str) -> String {
 }
 
 /// Text to insert after `before` (what precedes the cursor): a space first
-/// when it would otherwise run into the previous word.
+/// when it would otherwise run into the previous word. Punctuation that ends
+/// the previous phrase (live dictation's ". Then it ran") goes right after
+/// it.
 pub fn joined(before: Option<char>, text: &str) -> String {
+    if text.starts_with(['.', ',', '?', '!', ';', ':']) {
+        return text.to_string();
+    }
     match before {
         Some(c) if !c.is_whitespace() && !"([{\"'“‘".contains(c) => format!(" {text}"),
         _ => text.to_string(),
@@ -728,6 +911,8 @@ mod tests {
         assert_eq!(joined(Some('\n'), "Next."), "Next.");
         assert_eq!(joined(Some('('), "Next."), "Next.");
         assert_eq!(joined(None, "Next."), "Next.");
+        assert_eq!(joined(Some('g'), ". Then it ran"), ". Then it ran");
+        assert_eq!(joined(Some('g'), ", and"), ", and");
     }
 
     #[test]

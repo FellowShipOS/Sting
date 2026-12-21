@@ -8,6 +8,12 @@
   Cancel stops without them. Each phrase is given the words before it, so a
   sentence carries across a pause. ElevenLabs gets finished phrases only.
 - A Dictate button at the right of the status bar starts listening.
+- Dictation has a third choice, Live, word by word (on this computer): NVIDIA's
+  Nemotron Speech Streaming model through sherpa-onnx shows every word as it
+  is said, and punctuates and capitalises across pauses. It needs
+  FellowshipOS's `sherpa-onnx-stream` package and a one-time model download
+  from Settings → Dictation (464 MB, 662 MB on disk, unpacked as it arrives;
+  English only). Whisper stays the default.
 
 ## 0.6.0 — 2026-12-21
 

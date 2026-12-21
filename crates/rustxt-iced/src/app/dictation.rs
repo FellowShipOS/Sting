@@ -2,7 +2,7 @@
 //! and its part of Settings.
 
 use super::{App, Message, CAPTION, UI};
-use crate::dictation::{self, Dictation, Download, Engine, Model, Phase, Setup};
+use crate::dictation::{self, Dictation, Download, Engine, LiveModel, Model, Phase, Setup};
 use crate::speech::{keys, Provider};
 use iced::{
     widget::{button, column, container, pick_list, row, space, text, text_input},
@@ -68,7 +68,12 @@ impl App {
             Message::DownloadModel => {
                 if self.download.is_none() {
                     let model = self.model();
-                    match dictation::download(model, &self.models_dir()) {
+                    let started = if self.engine() == Engine::Sherpa {
+                        dictation::download_live(&self.live_dir())
+                    } else {
+                        dictation::download(model, &self.models_dir())
+                    };
+                    match started {
                         Ok(download) => self.download = Some(download),
                         Err(error) => self.report(Err(error)),
                     }
@@ -92,6 +97,10 @@ impl App {
         self.paths.data_dir.join("whisper")
     }
 
+    fn live_dir(&self) -> std::path::PathBuf {
+        self.paths.data_dir.join("sherpa")
+    }
+
     fn dictation_setup(&self) -> Setup {
         let engine = self.engine();
         Setup {
@@ -100,6 +109,7 @@ impl App {
             language: self.config.dictation.language.clone(),
             key: dictation::key(engine),
             models_dir: self.models_dir(),
+            live_dir: self.live_dir(),
             cache_dir: self.paths.cache_dir.clone(),
         }
     }
@@ -237,7 +247,7 @@ impl App {
         let mut rows = column![super::settings::setting(
             colors,
             "Speech to text",
-            "Whisper works on this computer, and nothing you say leaves it. ElevenLabs needs an API key and the internet.".into(),
+            "Whisper and Live work on this computer, and nothing you say leaves it. Whisper is the most accurate and types at each pause; Live shows every word as it is said. ElevenLabs needs an API key and the internet.".into(),
             pick_list(Engine::ALL, Some(engine), Message::DictationEngine)
                 .text_size(UI)
                 .style(pick_style)
@@ -283,6 +293,53 @@ impl App {
                         control,
                     ));
             }
+            Engine::Sherpa => {
+                let have = LiveModel::installed(&self.live_dir());
+                let installed = crate::speech::on_path(dictation::LIVE);
+                let (subtitle, control): (String, Element<'_, Message>) = match &self.download {
+                    Some(download) => (
+                        format!(
+                            "Downloading and unpacking · {} of {} MB",
+                            download.progress(),
+                            LiveModel::SIZE_MB
+                        ),
+                        button(text("Stop").size(UI))
+                            .style(flat)
+                            .on_press(Message::CancelDownload)
+                            .into(),
+                    ),
+                    None if have => ("Downloaded".into(), space::horizontal().width(0).into()),
+                    None => (
+                        format!(
+                            "Not downloaded yet ({} MB, {} MB on disk). It comes from the sherpa-onnx project; NVIDIA's open model license.",
+                            LiveModel::DOWNLOAD_MB,
+                            LiveModel::SIZE_MB
+                        ),
+                        button(text("Download").size(UI))
+                            .style(flat)
+                            .on_press(Message::DownloadModel)
+                            .into(),
+                    ),
+                };
+                rows = rows.push(separator()).push(super::settings::setting(
+                    colors,
+                    LiveModel::LABEL,
+                    subtitle,
+                    control,
+                ));
+                if !installed {
+                    rows = rows.push(separator()).push(super::settings::setting(
+                        colors,
+                        "sherpa-onnx-stream",
+                        if cfg!(feature = "fellowship") {
+                            "Not installed. Install it with Software, or: sudo apt install sherpa-onnx-stream".into()
+                        } else {
+                            "Not installed: live dictation needs FellowshipOS's sherpa-onnx-stream package.".into()
+                        },
+                        space::horizontal().width(0).into(),
+                    ));
+                }
+            }
             Engine::ElevenLabs => {
                 let control: Element<'_, Message> = if self.dictation_key_saved {
                     text("Saved").size(UI).into()
@@ -312,11 +369,14 @@ impl App {
                 ));
             }
         }
-        let english_only = engine == Engine::Whisper && self.model().name.ends_with(".en");
+        let english_only = engine == Engine::Sherpa
+            || (engine == Engine::Whisper && self.model().name.ends_with(".en"));
         rows = rows.push(separator()).push(super::settings::setting(
             colors,
             "Language",
-            if english_only {
+            if engine == Engine::Sherpa {
+                "The live model hears English only".into()
+            } else if english_only {
                 "English models hear English only; pick “any language” to change this".into()
             } else {
                 "A code such as en, es or de (empty: worked out from what you say)".into()
@@ -334,7 +394,7 @@ impl App {
         rows = rows.push(separator()).push(super::settings::setting(
             colors,
             "How to dictate",
-            "The Dictate button in the status bar, Ctrl+Shift+D, or Edit → Dictate starts listening. Each phrase is typed where the cursor is when you pause; with Whisper, the words being spoken show in the dictation bar. Done (or Ctrl+Shift+D again) types the last words and stops; Cancel stops without them.".into(),
+            "The Dictate button in the status bar, Ctrl+Shift+D, or Edit → Dictate starts listening. Each phrase is typed where the cursor is when you pause, and the words being spoken show in the dictation bar as you go (not with ElevenLabs). Done (or Ctrl+Shift+D again) types the last words and stops; Cancel stops without them.".into(),
             space::horizontal().width(0).into(),
         ));
         super::settings::settings_group(colors, rows.into()).into()

@@ -1,5 +1,10 @@
 # Sting changelog
 
+## 0.5.2 — 2026-12-21
+
+- When Speechify or ElevenLabs refuses a request (out of credits, a bad key),
+  the message says what the service said instead of only curl's error code.
+
 ## 0.5.1 — 2026-12-21
 
 - Settings → Read aloud and Settings → Dictation: the API key button says

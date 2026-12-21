@@ -3,8 +3,10 @@
 ## Unreleased
 
 - Dictation types as you talk: each phrase goes in where the cursor is as
-  soon as you pause, and with Whisper the words being spoken show in the
-  dictation bar, updated about every second. Done types the last words;
+  soon as you pause, and the words being spoken show greyed right after the
+  cursor until then (in the dictation bar when the cursor is mid-line, where
+  they would cover the text after it). They are not part of the document:
+  undo, saving and recovery never see them. Done types the last words;
   Cancel stops without them. Each phrase is given the words before it, so a
   sentence carries across a pause. ElevenLabs gets finished phrases only.
 - A Dictate button at the right of the status bar starts listening.

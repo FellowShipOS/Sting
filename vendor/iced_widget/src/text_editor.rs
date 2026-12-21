@@ -110,6 +110,7 @@ pub struct TextEditor<
     id: Option<widget::Id>,
     content: &'a Content<Renderer>,
     placeholder: Option<text::Fragment<'a>>,
+    ghost: Option<(String, Color)>,
     font: Option<Renderer::Font>,
     text_size: Option<Pixels>,
     line_height: LineHeight,
@@ -142,6 +143,7 @@ where
             id: None,
             content,
             placeholder: None,
+            ghost: None,
             font: None,
             text_size: None,
             line_height: LineHeight::default(),
@@ -176,6 +178,15 @@ where
     Theme: Catalog,
     Renderer: text::Renderer,
 {
+    /// Shows `text` in `color` right after the caret, without it being part
+    /// of the content: words not yet settled, such as live dictation's.
+    /// Nothing is shown while text is selected.
+    pub fn ghost(mut self, text: impl Into<String>, color: Color) -> Self {
+        let text = text.into();
+        self.ghost = (!text.is_empty()).then_some((text, color));
+        self
+    }
+
     /// Sets the placeholder of the [`TextEditor`].
     pub fn placeholder(
         mut self,
@@ -289,6 +300,7 @@ where
             id: self.id,
             content: self.content,
             placeholder: self.placeholder,
+            ghost: self.ghost,
             font: self.font,
             text_size: self.text_size,
             line_height: self.line_height,
@@ -1029,6 +1041,34 @@ where
         }
 
         let translation = text_bounds.position() - Point::ORIGIN;
+
+        if let (Some((ghost, color)), Selection::Caret(position)) =
+            (&self.ghost, internal.editor.selection())
+        {
+            let at = position + translation + Vector::new(2.0, 0.0);
+            let width = (text_bounds.x + text_bounds.width - at.x).max(0.0);
+            let height = (text_bounds.y + text_bounds.height - at.y).max(0.0);
+            if width > 0.0 && height > 0.0 {
+                renderer.fill_text(
+                    Text {
+                        content: ghost.clone(),
+                        bounds: Size::new(width, height),
+                        size: self
+                            .text_size
+                            .unwrap_or_else(|| renderer.default_size()),
+                        line_height: self.line_height,
+                        font,
+                        align_x: text::Alignment::Default,
+                        align_y: alignment::Vertical::Top,
+                        shaping: text::Shaping::Advanced,
+                        wrapping: self.wrapping,
+                    },
+                    at,
+                    *color,
+                    text_bounds,
+                );
+            }
+        }
 
         if let Some(focus) = state.focus.as_ref() {
             match internal.editor.selection() {

@@ -208,8 +208,11 @@ impl App {
         .width(Fill)
         .style(move |theme| colors.get(theme).bar());
         let doc = self.doc();
+        let ghost = self.dictation_ghost();
+        let ghost_color = colors.get(&self.shown_theme()).foreground.scale_alpha(0.5);
         let editor = text_editor(&doc.content)
             .id(EDITOR)
+            .ghost(ghost, ghost_color)
             .height(Fill)
             .padding(iced::Padding {
                 top: 8.0,

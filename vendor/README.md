@@ -16,6 +16,9 @@ are included. Workspace `[patch.crates-io]` entries pin the copies reproducibly.
 
 - Expose the default renderer's scroll position through `Content` so RusTXT can
   preserve viewports across tab switches and restarts.
+- `TextEditor::ghost(text, color)` draws text right after the caret without
+  it being part of the content (Sting's live dictation shows the words being
+  spoken there until they are typed).
 
 Regression tests live in `crates/rustxt-iced/src/document.rs`. Re-evaluate these
 patches when updating Iced; do not drop them without running those tests and the

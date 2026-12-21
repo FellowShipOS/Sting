@@ -378,11 +378,7 @@ impl Dictation {
                     break;
                 }
                 match kind {
-                    "PARTIAL" => {
-                        shared.guess = text
-                            .trim_start_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
-                            .to_string()
-                    }
+                    "PARTIAL" => shared.guess = text.trim().to_string(),
                     "FINAL" => {
                         shared.guess.clear();
                         let text = tidy(text);

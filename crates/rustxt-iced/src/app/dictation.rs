@@ -164,6 +164,33 @@ impl App {
         self.refresh_search();
     }
 
+    /// The words being spoken, shown greyed after the cursor in the tab
+    /// dictation began in, until they are typed at the next pause. Only at
+    /// the end of a line: elsewhere they would cover the text after the
+    /// cursor, so the dictation bar shows them instead.
+    pub(super) fn dictation_ghost(&self) -> String {
+        let Some((dictation, id)) = &self.dictation else {
+            return String::new();
+        };
+        let doc = self.doc();
+        if &doc.state.id != id {
+            return String::new();
+        }
+        let guess = dictation.guess();
+        if guess.is_empty() {
+            return guess;
+        }
+        let range = doc.selected_range();
+        if !range.is_empty()
+            || !doc.state.content[range.end..].starts_with(['\n', '\r'])
+                && range.end < doc.state.content.len()
+        {
+            return String::new();
+        }
+        let at = range.start;
+        dictation::joined(doc.state.content[..at].chars().next_back(), &guess)
+    }
+
     /// The bar above the status bar while dictating.
     pub(super) fn dictation_bar(&self) -> Option<Element<'_, Message>> {
         let (dictation, _) = self.dictation.as_ref()?;
@@ -182,17 +209,21 @@ impl App {
                         ))
                         .size(CAPTION),
                     )
-                    .push(
-                        container(
-                            text(last_words(&dictation.guess(), 90))
-                                .size(CAPTION)
-                                .style(move |theme: &Theme| text::Style {
-                                    color: Some(colors.get(theme).foreground.scale_alpha(0.6)),
-                                }),
-                        )
+                    .push({
+                        // Shown here only when it can't be at the cursor.
+                        let guess = if self.dictation_ghost().is_empty() {
+                            dictation.guess()
+                        } else {
+                            String::new()
+                        };
+                        container(text(last_words(&guess, 90)).size(CAPTION).style(
+                            move |theme: &Theme| text::Style {
+                                color: Some(colors.get(theme).foreground.scale_alpha(0.6)),
+                            },
+                        ))
                         .width(Fill)
-                        .clip(true),
-                    )
+                        .clip(true)
+                    })
                     .push(
                         button(text("Done").size(CAPTION))
                             .padding([2, 10])

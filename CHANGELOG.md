@@ -1,5 +1,14 @@
 # Sting changelog
 
+## Unreleased
+
+- Dictation types as you talk: each phrase goes in where the cursor is as
+  soon as you pause, and with Whisper the words being spoken show in the
+  dictation bar, updated about every second. Done types the last words;
+  Cancel stops without them. Each phrase is given the words before it, so a
+  sentence carries across a pause. ElevenLabs gets finished phrases only.
+- A Dictate button at the right of the status bar starts listening.
+
 ## 0.6.0 — 2026-12-21
 
 - Settings → Read aloud → Which voice is a menu for every voice service.

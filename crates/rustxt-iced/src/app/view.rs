@@ -363,7 +363,12 @@ impl App {
                         })
                         .size(CAPTION),
                         divider(),
-                        text("UTF-8").size(CAPTION)
+                        text("UTF-8").size(CAPTION),
+                        divider(),
+                        button(text("● Dictate").size(CAPTION))
+                            .padding([0, 8])
+                            .style(move |theme, status| colors.get(theme).flat(status, false))
+                            .on_press_maybe((!self.dictating()).then_some(Message::Dictate))
                     ]
                     .spacing(10)
                     .align_y(iced::Center),

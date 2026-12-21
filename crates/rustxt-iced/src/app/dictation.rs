@@ -114,19 +114,21 @@ impl App {
         self.dictation.is_some()
     }
 
-    /// On each tick: stop a recorder that ended or ran too long, type what
-    /// was said, and follow a model download.
+    /// On each tick: stop a recorder that ended or ran too long, type each
+    /// phrase as it is made out, and follow a model download.
     pub(super) fn poll_dictation(&mut self) {
-        if let Some((dictation, _)) = &mut self.dictation {
+        if let Some((dictation, id)) = &mut self.dictation {
             dictation.check();
-            if let Phase::Done(result) = dictation.phase() {
-                let (_, id) = self.dictation.take().expect("checked");
-                match result {
-                    Ok(said) if said.is_empty() => {
-                        self.report(Err("Nothing was heard.".into()));
-                    }
-                    Ok(said) => self.type_dictation(&id, &said),
-                    Err(error) => self.report(Err(error)),
+            let id = id.clone();
+            let ready = dictation.take_ready();
+            let phase = dictation.phase();
+            for said in ready {
+                self.type_dictation(&id, &said);
+            }
+            if let Phase::Done(result) = phase {
+                self.dictation = None;
+                if let Err(error) = result {
+                    self.report(Err(error));
                 }
             }
         }
@@ -170,7 +172,17 @@ impl App {
                         ))
                         .size(CAPTION),
                     )
-                    .push(space::horizontal())
+                    .push(
+                        container(
+                            text(last_words(&dictation.guess(), 90))
+                                .size(CAPTION)
+                                .style(move |theme: &Theme| text::Style {
+                                    color: Some(colors.get(theme).foreground.scale_alpha(0.6)),
+                                }),
+                        )
+                        .width(Fill)
+                        .clip(true),
+                    )
                     .push(
                         button(text("Done").size(CAPTION))
                             .padding([2, 10])
@@ -180,7 +192,7 @@ impl App {
             }
             _ => {
                 bar = bar
-                    .push(text("Writing down what you said…").size(CAPTION))
+                    .push(text("Writing down the last words…").size(CAPTION))
                     .push(space::horizontal());
             }
         }
@@ -322,9 +334,31 @@ impl App {
         rows = rows.push(separator()).push(super::settings::setting(
             colors,
             "How to dictate",
-            "Ctrl+Shift+D, or Edit → Dictate, starts listening. Press it again, or Done, and the words are typed where the cursor is.".into(),
+            "The Dictate button in the status bar, Ctrl+Shift+D, or Edit → Dictate starts listening. Each phrase is typed where the cursor is when you pause; with Whisper, the words being spoken show in the dictation bar. Done (or Ctrl+Shift+D again) types the last words and stops; Cancel stops without them.".into(),
             space::horizontal().width(0).into(),
         ));
         super::settings::settings_group(colors, rows.into()).into()
+    }
+}
+
+/// The end of `text`, at most `chars` characters, starting at a word.
+fn last_words(text: &str, chars: usize) -> String {
+    let count = text.chars().count();
+    if count <= chars {
+        return text.to_string();
+    }
+    let tail: String = text.chars().skip(count - chars).collect();
+    match tail.split_once(' ') {
+        Some((_, rest)) => format!("…{rest}"),
+        None => format!("…{tail}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn long_guesses_show_their_end() {
+        assert_eq!(super::last_words("hello there", 20), "hello there");
+        assert_eq!(super::last_words("one two three four", 9), "…four");
     }
 }

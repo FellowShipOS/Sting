@@ -40,6 +40,18 @@ than silently replaced with a new file.
 | `programming.syntax_highlighting` | boolean | `true` | Native syntax colors; also available under View |
 | `window.status_bar` | boolean | `true` | Position, characters, zoom, line ending, language and encoding |
 | `window.title_bar` | string | `"auto"` | `"auto"`, `"show"`, `"hide"`; auto hides native decorations on recognized tiling compositors |
+| `speech.voice_provider` | string | `"espeak"` | Who reads aloud: `"espeak"` (the system voice), `"piper"`, `"elevenlabs"` or `"speechify"` |
+| `speech.voice` | string | `""` | The voice as that service names it: an espeak voice such as `"en-us"`, a Piper voice in `~/.local/share/sting/voices`, or a cloud voice ID. Empty uses the service's default |
+| `speech.speed` | integer | `100` | Reading speed, `50`–`200` percent, clamped |
+| `speech.piper` | boolean | `true` | Offer Piper in the Voice menu when `piper-tts` is installed |
+| `dictation.engine` | string | `"whisper"` | `"whisper"` (whisper.cpp on this computer), `"sherpa"` (Live, word by word on this computer; needs `sherpa-onnx-stream` and the model from Settings) or `"elevenlabs"` |
+| `dictation.model` | string | `"base.en"` | The Whisper model: `"base.en"`, `"small.en"`, `"tiny.en"` or `"base"`, kept in `~/.local/share/sting/whisper` |
+| `dictation.language` | string | `""` | An ISO 639-1 code such as `"en"`; empty lets the engine tell. The Live model hears English only |
+
+ElevenLabs and Speechify API keys are never written to this file: they are kept
+in the system keyring (`secret-tool`) and passed to `curl` on its standard
+input. Downloaded speech files live under `~/.local/share/sting`: Piper voices
+in `voices/`, Whisper models in `whisper/` and the Live model in `sherpa/`.
 
 A new Fellowship-feature configuration defaults to `appearance.theme =
 "fellowship"`. Existing configurations are not rewritten to change that

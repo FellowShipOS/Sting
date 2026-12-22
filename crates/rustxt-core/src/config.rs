@@ -145,7 +145,9 @@ impl Default for SpeechConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct DictationConfig {
-    /// `whisper` (whisper.cpp on this computer, the default) or `elevenlabs`.
+    /// `whisper` (whisper.cpp on this computer, the default), `sherpa` (Live,
+    /// word by word on this computer through `sherpa-onnx-stream`) or
+    /// `elevenlabs`.
     pub engine: String,
     /// The Whisper model: `base.en`, `small.en`, `tiny.en` or `base`.
     pub model: String,

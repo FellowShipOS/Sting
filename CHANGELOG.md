@@ -1,5 +1,17 @@
 # Sting changelog
 
+## 0.7.1 — 2026-12-25
+
+- Right-clicking inside the editor opens a context menu with Undo, Redo, Cut,
+  Copy, Paste, Delete, Select all, Read aloud and Dictate. An existing
+  selection is preserved; without a selection, the caret moves to where you
+  right-clicked. The menu flips and clamps to stay inside the window, and
+  right-clicking outside dismisses any open menu.
+- Right-clicking a tab opens a tab context menu (New tab, Close tab, Discard
+  changes and close, Reopen closed tab), even while the tab strip is scrolled.
+- Cut and Copy return keyboard focus to the editor, and closing a tab from a
+  menu closes the menu.
+
 ## 0.7.0 — 2026-12-21
 
 - Dictation types as you talk: each phrase goes in where the cursor is as

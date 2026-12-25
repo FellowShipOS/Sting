@@ -1,9 +1,11 @@
 //! The top-level view: tab bar, menu bar, editor, status bar and dialogs.
 
 use super::{
-    menus::shortcut, App, Menu, Message, CAPTION, EDITOR, TABS, TAB_SPACING, TAB_WIDTH, UI,
+    menus::shortcut, App, Menu, Message, CAPTION, EDITOR, EDITOR_PADDING, TABS, TAB_SPACING,
+    TAB_WIDTH, UI,
 };
 use crate::{
+    context_area::context_area,
     document,
     icons::{icon, Icon},
     tab_strip::tab_strip,
@@ -30,6 +32,7 @@ impl App {
                     return Task::none();
                 }
                 self.menu = None;
+                self.submenu = None;
                 if self.settings_open && self.font_draft != self.config.editor.font {
                     self.config.editor.font = self.font_draft.clone();
                     let _ = self.save_settings();
@@ -45,10 +48,12 @@ impl App {
             }
             Message::About => {
                 self.menu = None;
+                self.submenu = None;
                 self.about_open = true;
             }
             Message::GoTo => {
                 self.menu = None;
+                self.submenu = None;
                 self.go_open = true;
                 self.go_line.clear();
                 return operation::focus("go-line");
@@ -183,10 +188,11 @@ impl App {
                         .width(Fill)
                         .height(34)
                 )
-                .on_reorder(
+                .on_reorder(TAB_WIDTH + TAB_SPACING, self.docs.len(), Message::MoveTab)
+                .on_context_menu(
                     TAB_WIDTH + TAB_SPACING,
                     self.docs.len(),
-                    Message::MoveTab
+                    Message::TabContextMenu
                 ),
                 button(container(icon(Icon::Plus)).center(Fill))
                     .width(36)
@@ -214,12 +220,7 @@ impl App {
             .id(EDITOR)
             .ghost(ghost, ghost_color)
             .height(Fill)
-            .padding(iced::Padding {
-                top: 8.0,
-                right: 12.0,
-                bottom: 24.0,
-                left: 12.0,
-            })
+            .padding(EDITOR_PADDING)
             .font(self.editor_font)
             .size(self.editor_size * self.config.appearance.zoom as f32 / 100.0)
             .wrapping(if self.config.editor.word_wrap {
@@ -260,6 +261,7 @@ impl App {
         } else {
             editor.on_action(Message::Action).into()
         };
+        let editor: Element<'_, Message> = context_area(editor, Message::EditorContextMenu).into();
         let source: Element<'_, Message> = if self.find_open {
             widget::stack![
                 editor,
@@ -493,20 +495,37 @@ impl App {
             );
         }
         if let Some(menu) = self.menu {
-            let left = match menu {
-                Menu::File => 4.0,
-                Menu::Edit => 50.0,
-                Menu::View => 97.0,
-                _ => 151.0,
+            let (left, top) = match menu {
+                Menu::EditorContext => {
+                    let pos = super::menus::place_context_menu(
+                        self.context_menu_at,
+                        iced::Size::new(226.0, 341.0),
+                        self.window_size,
+                    );
+                    (pos.x, pos.y)
+                }
+                Menu::TabContext(_) => {
+                    let pos = super::menus::place_context_menu(
+                        self.context_menu_at,
+                        iced::Size::new(264.0, 155.0),
+                        self.window_size,
+                    );
+                    (pos.x, pos.y)
+                }
+                Menu::File => (4.0, 79.0),
+                Menu::Edit => (50.0, 79.0),
+                Menu::View => (97.0, 79.0),
+                _ => (151.0, 79.0),
             };
             let mut layers = widget::stack![
                 base,
                 widget::opaque(
                     widget::mouse_area(container(space::vertical()).width(Fill).height(Fill))
                         .on_press(Message::CloseMenu)
+                        .on_right_press(Message::CloseMenu)
                 ),
                 container(widget::opaque(self.menu_panel(menu))).padding(iced::Padding {
-                    top: 79.0,
+                    top,
                     left,
                     right: 0.0,
                     bottom: 0.0

@@ -27,7 +27,7 @@ use iced::advanced::{
     },
     Clipboard, Layout, Shell, Widget,
 };
-use iced::{keyboard, Element, Event, Length, Rectangle, Size, Task, Vector};
+use iced::{keyboard, Element, Event, Length, Point, Rectangle, Size, Task, Vector};
 
 /// Pixels the pointer must travel before a press becomes a drag.
 const DRAG_THRESHOLD: f32 = 6.0;
@@ -42,6 +42,7 @@ pub struct TabStrip<'a, Message, Theme, Renderer> {
     id: Id,
     content: Element<'a, Message, Theme, Renderer>,
     reorder: Option<Reorder<'a, Message>>,
+    context_menu: Option<ContextMenu<'a, Message>>,
 }
 
 struct Reorder<'a, Message> {
@@ -49,6 +50,12 @@ struct Reorder<'a, Message> {
     slot: f32,
     count: usize,
     on_move: Box<dyn Fn(usize, usize) -> Message + 'a>,
+}
+
+struct ContextMenu<'a, Message> {
+    slot: f32,
+    count: usize,
+    on_open: Box<dyn Fn(usize, Point) -> Message + 'a>,
 }
 
 impl<'a, Message, Theme, Renderer> TabStrip<'a, Message, Theme, Renderer> {
@@ -68,6 +75,22 @@ impl<'a, Message, Theme, Renderer> TabStrip<'a, Message, Theme, Renderer> {
         });
         self
     }
+
+    /// Open a context menu when the user right-clicks on a tab, reporting the
+    /// tab's index and window-space cursor position even while scrolled.
+    pub fn on_context_menu(
+        mut self,
+        slot: f32,
+        count: usize,
+        on_open: impl Fn(usize, Point) -> Message + 'a,
+    ) -> Self {
+        self.context_menu = Some(ContextMenu {
+            slot,
+            count,
+            on_open: Box::new(on_open),
+        });
+        self
+    }
 }
 
 /// Wraps `content`, which must contain the horizontal scrollable `id`.
@@ -79,6 +102,7 @@ pub fn tab_strip<'a, Message, Theme, Renderer>(
         id: id.into(),
         content: content.into(),
         reorder: None,
+        context_menu: None,
     }
 }
 
@@ -194,6 +218,25 @@ where
             Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
                 if let Some(delta) = sideways(*delta, state.modifiers.shift()) {
                     forward_event = Some(Event::Mouse(mouse::Event::WheelScrolled { delta }));
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => {
+                if let (Some(context), Some(p)) = (&self.context_menu, cursor.position_over(bounds))
+                {
+                    let x = p.x - bounds.x
+                        + scroll_offset(
+                            &self.id,
+                            &mut self.content,
+                            &mut tree.children[0],
+                            layout,
+                            renderer,
+                        );
+                    let index = (x / context.slot) as usize;
+                    if index < context.count {
+                        shell.publish((context.on_open)(index, p));
+                        shell.capture_event();
+                        return;
+                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {

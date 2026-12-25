@@ -243,4 +243,60 @@ with tempfile.TemporaryDirectory(prefix='sting-regressions-') as temp:
         assert len(bands) == 1, f'Tab titles should be one row of text, found ink bands {bands}'
         assert bands[0][1] - bands[0][0] + 1 <= TAB_TITLE_MAX_BAND, f'Tab title ink band {bands[0]} is taller than one line'
 
+    with check('right-click-context-menu', temp) as (h, root):
+        app, db = h.app, h.database
+        launch(h)
+        app.type_text('alpha beta')
+        app.wait_for(lambda: db.active_text() == 'alpha beta', 'Initial text not persisted')
+        app.key('ctrl+a')
+        before = app.wait_for(lambda: stable_capture(app, 'before-context'), 'Editor did not settle')
+        # Right-click inside the editor: selection is kept and context menu opens at (220, 180).
+        app.mouse_move(220, 180)
+        app.click(3)
+        opened = app.wait_for(
+            lambda: stable_capture(app, 'editor-context')
+            if changed_fraction(before, app.capture('editor-context-probe')) > 0.01
+            else None,
+            'Editor right-click did not open a context menu',
+        )
+        # Click "Cut" in the context menu (Undo, Redo, separator, Cut).
+        app.mouse_move(280, 180 + 100)
+        app.click(1)
+        app.wait_for(lambda: db.active_text() == '', 'Context menu Cut did not remove the selection')
+        # Right-click again and click "Paste".
+        app.mouse_move(220, 180)
+        app.click(3)
+        app.wait_for(
+            lambda: changed_fraction(before, app.capture('editor-context-2')) > 0.01,
+            'Second editor right-click did not open the context menu',
+        )
+        app.mouse_move(280, 180 + 164)
+        app.click(1)
+        app.wait_for(lambda: db.active_text() == 'alpha beta', 'Context menu Paste did not restore the cut text')
+        # Right-click on the first tab and choose "New tab".
+        before_tab = app.wait_for(lambda: stable_capture(app, 'before-tab-context'), 'Editor did not settle before tab menu')
+        app.mouse_move(100, 24)
+        app.click(3)
+        app.wait_for(
+            lambda: changed_fraction(before_tab, app.capture('tab-context')) > 0.01,
+            'Tab right-click did not open a context menu',
+        )
+        app.mouse_move(160, 24 + 23)
+        app.click(1)
+        app.wait_for(lambda: len(db.open_rows()) == 2, 'Tab context menu New tab did not open a second tab')
+        # Right-clicking outside an open menu dismisses it.
+        before_dismiss = app.wait_for(lambda: stable_capture(app, 'before-dismiss'), 'Second tab did not settle')
+        app.mouse_move(220, 180)
+        app.click(3)
+        app.wait_for(
+            lambda: changed_fraction(before_dismiss, app.capture('before-right-dismiss')) > 0.01,
+            'Context menu did not reopen before dismiss test',
+        )
+        app.mouse_move(700, 400)
+        app.click(3)
+        app.wait_for(
+            lambda: changed_fraction(before_dismiss, app.capture('after-right-dismiss')) < 0.005,
+            'Right-clicking outside did not dismiss the context menu',
+        )
+
 print('PASS: ' + ', '.join(f'{name} ({elapsed:.1f}s)' for name, elapsed in seconds.items()))

@@ -44,6 +44,13 @@ const FAST_TICK: Duration = Duration::from_millis(250);
 const SLOW_TICK: Duration = Duration::from_secs(1);
 
 const EDITOR: &str = "editor";
+/// Inner padding of the text editor; shared with right-click caret placement.
+const EDITOR_PADDING: iced::Padding = iced::Padding {
+    top: 8.0,
+    right: 12.0,
+    bottom: 24.0,
+    left: 12.0,
+};
 /// The horizontal tab strip's scrollable.
 const TABS: &str = "tabs";
 /// Width of one tab and the gap between tabs, in logical pixels.
@@ -145,6 +152,8 @@ pub struct App {
     replace_open: bool,
     menu: Option<Menu>,
     submenu: Option<Menu>,
+    /// Window-space anchor of the open right-click context menu.
+    context_menu_at: iced::Point,
     settings_open: bool,
     font_picker: bool,
     font_filter: String,
@@ -294,6 +303,7 @@ impl App {
             replace_open: false,
             menu: None,
             submenu: None,
+            context_menu_at: iced::Point::ORIGIN,
             settings_open: false,
             font_picker: false,
             font_filter: String::new(),
@@ -505,6 +515,9 @@ impl App {
                     | Message::NextTab(_)
                     | Message::New
                     | Message::Open
+                    | Message::EditorContextMenu(..)
+                    | Message::TabContextMenu(..)
+                    | Message::DiscardTab(_)
             )
         {
             return Task::none();
@@ -523,6 +536,7 @@ impl App {
                     | Message::Delete
                     | Message::Date
                     | Message::Dictate
+                    | Message::EditorContextMenu(..)
             )
         {
             return Task::none();
@@ -545,6 +559,7 @@ impl App {
             | Message::ReopenLast
             | Message::Reopen(_)
             | Message::Discard
+            | Message::DiscardTab(_)
             | Message::ConfirmDiscard(_)
             | Message::Print
             | Message::Window(_) => self.update_documents(message),
@@ -608,9 +623,11 @@ impl App {
             | Message::DictationKeySave
             | Message::DownloadModel
             | Message::CancelDownload => self.update_dictation(message),
-            Message::CloseMenu | Message::Submenu(_) | Message::Menu(_) => {
-                self.update_menus(message)
-            }
+            Message::CloseMenu
+            | Message::Submenu(_)
+            | Message::Menu(_)
+            | Message::EditorContextMenu(..)
+            | Message::TabContextMenu(..) => self.update_menus(message),
             Message::Dismiss
             | Message::About
             | Message::GoTo

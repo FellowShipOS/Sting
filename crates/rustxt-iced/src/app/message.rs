@@ -14,6 +14,8 @@ pub enum Menu {
     Recent,
     Language,
     Markdown,
+    EditorContext,
+    TabContext(usize),
 }
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -64,6 +66,8 @@ pub enum Message {
     ZoomBy(i32),
     Quit,
     Menu(Menu),
+    EditorContextMenu(iced::Point, iced::Point),
+    TabContextMenu(usize, iced::Point),
     CloseMenu,
     Submenu(Option<Menu>),
     ToggleReplace,
@@ -86,6 +90,7 @@ pub enum Message {
     Reopen(String),
     ReopenLast,
     Discard,
+    DiscardTab(usize),
     ConfirmDiscard(String),
     Settings,
     About,

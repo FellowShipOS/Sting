@@ -328,6 +328,8 @@ impl App {
                 }
             }
             Message::Close(index) => {
+                self.menu = None;
+                self.submenu = None;
                 if index >= self.docs.len() {
                     return Task::none();
                 }
@@ -403,7 +405,15 @@ impl App {
             }
             Message::Discard => {
                 self.menu = None;
+                self.submenu = None;
                 self.discard_id = Some(self.doc().state.id.clone());
+            }
+            Message::DiscardTab(index) => {
+                self.menu = None;
+                self.submenu = None;
+                if let Some(doc) = self.docs.get(index) {
+                    self.discard_id = Some(doc.state.id.clone());
+                }
             }
             Message::ConfirmDiscard(id) => {
                 if let Some(index) = self.docs.iter().position(|d| d.state.id == id) {
@@ -468,14 +478,16 @@ impl App {
             }
             Message::Copy(cut) => {
                 self.menu = None;
+                self.submenu = None;
                 if let Some(value) = self.doc().content.selection() {
                     if cut {
                         let range = self.doc().selected_range();
                         self.doc_mut().replace(range, "");
                         self.refresh_search();
                     }
-                    return iced::clipboard::write(value);
+                    return Task::batch([iced::clipboard::write(value), operation::focus(EDITOR)]);
                 }
+                return operation::focus(EDITOR);
             }
             Message::Paste => {
                 self.menu = None;

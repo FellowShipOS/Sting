@@ -1,6 +1,6 @@
 //! Menu bar panels, their entry tables and keyboard shortcuts.
 
-use super::{App, Menu, Message, EDITOR, UI};
+use super::{App, Menu, Message, EDITOR, EDITOR_PADDING, UI};
 use crate::icons::{icon, Icon};
 use iced::{
     keyboard::{self, key::Named, Key},
@@ -13,6 +13,7 @@ impl App {
         match message {
             Message::CloseMenu => {
                 self.menu = None;
+                self.submenu = None;
                 return operation::focus(EDITOR);
             }
             Message::Submenu(menu) => self.submenu = menu,
@@ -23,6 +24,27 @@ impl App {
                 } else {
                     Some(menu)
                 };
+            }
+            Message::EditorContextMenu(at, local) => {
+                self.submenu = None;
+                self.context_menu_at = at;
+                self.menu = Some(Menu::EditorContext);
+                if self.selection.is_empty() {
+                    let text_pos = iced::Point::new(
+                        (local.x - EDITOR_PADDING.left).max(0.0),
+                        (local.y - EDITOR_PADDING.top).max(0.0),
+                    );
+                    self.doc_mut()
+                        .action(widget::text_editor::Action::Click(text_pos));
+                }
+                return operation::focus(EDITOR);
+            }
+            Message::TabContextMenu(index, at) => {
+                if index < self.docs.len() {
+                    self.submenu = None;
+                    self.context_menu_at = at;
+                    self.menu = Some(Menu::TabContext(index));
+                }
             }
             _ => unreachable!("not a menu message"),
         }
@@ -140,6 +162,43 @@ impl App {
                     )
                 })
                 .collect(),
+            Menu::EditorContext => vec![
+                ("Undo", "Ctrl+Z", Message::Undo(false)),
+                ("Redo", "Ctrl+Y", Message::Undo(true)),
+                ("", "", Message::CloseMenu),
+                ("Cut", "Ctrl+X", Message::Copy(true)),
+                ("Copy", "Ctrl+C", Message::Copy(false)),
+                ("Paste", "Ctrl+V", Message::Paste),
+                ("Delete", "Delete", Message::Delete),
+                ("", "", Message::CloseMenu),
+                ("Select all", "Ctrl+A", Message::SelectAll),
+                ("", "", Message::CloseMenu),
+                (
+                    if self.reading() {
+                        "Stop reading"
+                    } else {
+                        "Read aloud"
+                    },
+                    "Shift+Ctrl+U",
+                    Message::ReadAloud,
+                ),
+                (
+                    if self.dictating() {
+                        "Stop dictating"
+                    } else {
+                        "Dictate"
+                    },
+                    "Shift+Ctrl+D",
+                    Message::Dictate,
+                ),
+            ],
+            Menu::TabContext(index) => vec![
+                ("New tab", "Ctrl+N", Message::New),
+                ("", "", Message::CloseMenu),
+                ("Close tab", "Ctrl+W", Message::Close(index)),
+                ("Discard changes and close", "", Message::DiscardTab(index)),
+                ("Reopen closed tab", "Shift+Ctrl+T", Message::ReopenLast),
+            ],
         };
         let mut items = column![];
         for (name, shortcut, message) in entries {
@@ -223,7 +282,12 @@ impl App {
                 });
             let item: Element<'_, Message> = if matches!(
                 menu,
-                Menu::Zoom | Menu::Recent | Menu::Language | Menu::Markdown
+                Menu::Zoom
+                    | Menu::Recent
+                    | Menu::Language
+                    | Menu::Markdown
+                    | Menu::EditorContext
+                    | Menu::TabContext(_)
             ) {
                 item.into()
             } else {
@@ -244,9 +308,9 @@ impl App {
         container(items)
             .padding(6)
             .width(match menu {
-                Menu::File => 264,
+                Menu::File | Menu::TabContext(_) => 264,
                 Menu::Edit => 204,
-                Menu::View => 226,
+                Menu::View | Menu::EditorContext => 226,
                 Menu::Settings => 212,
                 _ => 300,
             })
@@ -263,6 +327,29 @@ impl App {
             })
             .into()
     }
+}
+
+/// Place a floating context menu at `at`, flipping left or up and clamping to
+/// `window` so it never clips off the edge of the window.
+pub(super) fn place_context_menu(
+    at: iced::Point,
+    menu: iced::Size,
+    window: iced::Size,
+) -> iced::Point {
+    const MARGIN: f32 = 4.0;
+    let max_x = (window.width - menu.width - MARGIN).max(MARGIN);
+    let max_y = (window.height - menu.height - MARGIN).max(MARGIN);
+    let x = if at.x + menu.width + MARGIN <= window.width {
+        at.x.max(MARGIN)
+    } else {
+        (at.x - menu.width).clamp(MARGIN, max_x)
+    };
+    let y = if at.y + menu.height + MARGIN <= window.height {
+        at.y.max(MARGIN)
+    } else {
+        (at.y - menu.height).clamp(MARGIN, max_y)
+    };
+    iced::Point::new(x, y)
 }
 
 /// Editor-level bindings that Iced does not provide by default: Tab inserts a
@@ -360,5 +447,30 @@ mod tests {
             Some(Message::FindNext(true))
         ));
         assert!(shortcut(Key::Character("q"), keyboard::Modifiers::empty()).is_none());
+    }
+
+    #[test]
+    fn context_menu_stays_inside_window() {
+        let menu = iced::Size::new(226.0, 341.0);
+        let window = iced::Size::new(1000.0, 700.0);
+        assert_eq!(
+            place_context_menu(iced::Point::new(300.0, 200.0), menu, window),
+            iced::Point::new(300.0, 200.0)
+        );
+        // Near the right edge: flip to the left of the cursor.
+        assert_eq!(
+            place_context_menu(iced::Point::new(900.0, 200.0), menu, window),
+            iced::Point::new(674.0, 200.0)
+        );
+        // Near the bottom edge: flip above the cursor.
+        assert_eq!(
+            place_context_menu(iced::Point::new(300.0, 650.0), menu, window),
+            iced::Point::new(300.0, 309.0)
+        );
+        // At the minimum window size (540x360), clamp cleanly inside.
+        let small = iced::Size::new(540.0, 360.0);
+        let placed = place_context_menu(iced::Point::new(530.0, 180.0), menu, small);
+        assert!(placed.x >= 4.0 && placed.x + menu.width <= small.width - 4.0);
+        assert!(placed.y >= 4.0 && placed.y + menu.height <= small.height - 4.0);
     }
 }
